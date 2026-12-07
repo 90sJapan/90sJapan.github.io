@@ -253,7 +253,15 @@ main, .colophon { position: relative; z-index: 1; }
 .queue-label { margin: 0; font-size: 24px; }
 .queue-clear { font-family: var(--type); font-size: 14px; color: var(--graphite); text-decoration: underline wavy var(--c1) 1.5px; text-underline-offset: 4px; }
 .queue-clear:hover { color: var(--ink); }
-.queue-list { margin: 4px 0 0; padding: 0 0 0 1.6em; max-height: 190px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-size: 22px; }
+.queue-list {
+  margin: 4px 0 0; padding: 0 0 0 1.6em; max-height: 190px; overflow-y: auto; overscroll-behavior: contain; font-size: 22px;
+  scrollbar-width: none;                                                  /* scrolls, but no bar or box */
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+.queue-list::-webkit-scrollbar { display: none; }
+.queue-list li:last-child { padding-bottom: 20px; }                       /* clear of the fade at the end */
+.queue-auto .queue-play { color: var(--graphite); }                       /* what plays on its own, after anything you picked */
+.queue-auto .queue-play:hover { color: var(--ink); }
 .queue-list li { padding-left: 2px; }
 .queue-list li::marker { font-family: var(--type); font-size: 13px; color: var(--graphite); }
 .queue-list li > * { vertical-align: baseline; }
