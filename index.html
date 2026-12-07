@@ -1,154 +1,296 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-boil="0">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CRMSN — Local Music Forecast</title>
+<title>CRMSN — a sketchbook that plays music</title>
 <meta name="description" content="Official site and music for CRMSN.">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#f4efe2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
-<script>
-  /* colour scheme before first paint: ?theme= in the URL, else the visitor's last pick */
-  try {
-    var q = new URLSearchParams(location.search).get('theme'), t = q || localStorage.getItem('crmsn-theme');
-    if (t === 'crimson' || t === 'teal') document.documentElement.dataset.theme = t;
-  } catch (e) {}
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Permanent+Marker&family=Special+Elite&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
+} }
 </script>
-<link rel="stylesheet" href="tv.css?v=20261111d">
+<link rel="stylesheet" href="sketch.css?v=20261206j">
 </head>
 <body>
 
-<!-- the whole page is the picture: a 4:3 broadcast, black either side, played off an old tape -->
-<div class="screen" id="screen" data-view="intro" data-page="now">
+<!-- the pencil box: filters that make every line wobble like it was drawn by hand -->
+<svg class="defs" aria-hidden="true" focusable="false">
+  <filter id="boil0"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="1"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
+  <filter id="boil1"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
+  <filter id="boil2"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="13"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
+</svg>
 
-  <!-- ===== the broadcast ===== -->
-  <div class="cast-bg" aria-hidden="true"></div>
-  <canvas id="vizBg" class="viz-bg" aria-hidden="true"></canvas>
+<!-- behind everything: watercolour that splashes on the beat; on top of everything: the pen that follows you -->
+<canvas id="splash" class="splash" aria-hidden="true"></canvas>
+<canvas id="ink" class="ink" aria-hidden="true"></canvas>
+<div class="stamps" id="stamps" aria-hidden="true"></div>
 
-  <section class="cast" id="cast" aria-label="CRMSN broadcast">
-    <header class="cast-head">
-      <div class="bug" aria-hidden="true"><span>CRMSN</span><span>MUSIC</span></div>
-      <h1 class="cast-title"><button type="button" id="castTitle" title="Next channel"><span id="castT1">Now</span><span id="castT2">Playing</span></button></h1>
-      <div class="cast-clock" aria-hidden="true"><span id="wxTime"></span><span id="wxDate"></span></div>
-    </header>
+<!-- the coloured paper tabs down the side of the book -->
+<nav class="tabs" aria-label="Pages">
+  <a href="#cover" class="tab t1">cover</a>
+  <a href="#now" class="tab t2">now playing</a>
+  <a href="#machine" class="tab t3">drawing machine</a>
+  <a href="#books" class="tab t4">sketchbooks</a>
+</nav>
 
-    <main class="cast-body" id="castBody">
+<main>
 
-      <!-- channel 1: now playing, laid out like current conditions -->
-      <div class="page" data-page="now">
-        <div class="panel player" id="player" hidden>
-          <span id="playerFileY2k" hidden></span>
-          <div class="now-left">
-            <span class="player-time"><span id="timeCur">0:00</span></span>
-            <span class="now-state" aria-hidden="true"></span>
-            <div class="now-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-            <span class="now-len">Length: <span id="timeDur">0:00</span></span>
-          </div>
-          <div class="now-right">
-            <p class="player-title"><span id="playerTitle">—</span></p>
-            <dl class="now-stats">
-              <div class="stat"><dt>Playlist:</dt><dd id="nowList">—</dd></div>
-              <div class="stat"><dt>Track No:</dt><dd id="nowNum">—</dd></div>
-              <div class="stat"><dt>Format:</dt><dd id="nowFmt">—</dd></div>
-              <div class="stat"><dt>Shuffle:</dt><dd><button class="stat-btn shuffle-btn" id="shuffleBtn" type="button" aria-pressed="false" aria-label="Shuffle" title="Shuffle on / off"></button></dd></div>
-              <div class="stat"><dt>Plays from:</dt><dd><button class="stat-btn scope-switch" id="scopeSwitch" type="button" role="switch" aria-checked="false" title="Play across all playlists, or only the playlist of the current song"><span class="scope-opt scope-all">All lists</span><span class="scope-opt scope-list">This list</span></button></dd></div>
-            </dl>
-            <p class="player-file" id="playerFile"></p>
-          </div>
-          <div class="player-wave">
-            <canvas class="wave-canvas" id="wave" tabindex="0" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="Click or drag to seek"></canvas>
-          </div>
-          <audio id="audio" preload="metadata"></audio>
-        </div>
-        <p class="panel track-empty" id="trackEmpty" hidden>No tracks uploaded yet — check back soon.</p>
-      </div>
+  <!-- ===== page 1: the cover ===== -->
+  <section class="spread cover" id="cover" aria-label="Cover">
+    <p class="scrawl cover-kicker"><span>vol. ∞</span> — a sketchbook that plays music</p>
 
-      <!-- channel 2: playlists, like latest observations -->
-      <div class="page" data-page="lists">
-        <div class="panel lists-panel">
-          <div class="list-tabs" id="listTabs" role="tablist" aria-label="Playlists"></div>
-          <div class="discog-grid" id="trackList" hidden></div>
-        </div>
-      </div>
+    <h1 class="title">
+      <svg class="title-svg" viewBox="0 0 900 240" role="img" aria-label="CRMSN">
+        <text x="450" y="190" text-anchor="middle" class="title-text">CRMSN</text>
+        <path class="title-under boil" d="M120 214 C 300 196, 520 232, 790 204 M170 228 C 380 214, 560 238, 740 222" pathLength="1"/>
+      </svg>
+    </h1>
+    <p class="cover-sub">music you can draw on <em>— and it draws back</em></p>
 
-      <!-- channel 3: the visualizer, as local radar -->
-      <div class="page" data-page="radar">
-        <div class="panel radar-panel player-viz">
-          <div class="viz-stage">
-            <canvas id="viz" aria-label="Audio visualizer" title="Click to switch style"></canvas>
-            <p class="viz-hint" id="vizHint" hidden></p>
-          </div>
-          <div class="viz-modes" id="vizModes" role="group" aria-label="Visualizer style"></div>
-        </div>
-      </div>
+    <!-- the mascot: a tape with a face. its reels are its eyes, and they spin when something's on -->
+    <div class="doodle boil" aria-hidden="true">
+      <svg viewBox="0 0 280 230">
+        <g class="tape-buddy">
+          <path class="cs-body" d="M22 52 C 90 44, 190 46, 250 50 C 256 54, 258 60, 256 66 C 258 110, 258 150, 252 190 C 190 196, 90 196, 26 192 C 18 150, 16 100, 20 60 C 20 56, 20 54, 22 52 Z"/>
+          <path class="cs-label" d="M40 64 C 100 60, 180 60, 236 64 L 234 98 C 180 96, 100 96, 42 98 Z"/>
+          <path class="cs-scrawl" d="M56 82 c 8 -10, 14 8, 22 -2 s 12 6, 18 -2 M150 80 h 60 M150 88 h 40"/>
+          <path class="cs-window" d="M72 112 C 110 108, 170 108, 208 112 C 212 124, 212 140, 208 152 C 170 156, 110 156, 72 152 C 68 140, 68 124, 72 112 Z"/>
+          <path class="cs-tape" d="M98 150 C 120 144, 160 144, 182 150"/>
+          <g class="reel reel-l"><circle cx="100" cy="132" r="17"/><path d="M100 119 v 26 M88.7 125.5 l 22.6 13 M88.7 138.5 l 22.6 -13"/></g>
+          <g class="reel reel-r"><circle cx="180" cy="132" r="17"/><path d="M180 119 v 26 M168.7 125.5 l 22.6 13 M168.7 138.5 l 22.6 -13"/></g>
+          <path class="cs-smile" d="M126 170 C 134 178, 146 178, 154 170"/>
+          <path class="blush" d="M70 168 l 10 -2 M200 166 l 10 2"/>
+          <path class="cs-holes" d="M60 182 h 4 M216 182 h 4"/>
+        </g>
+        <g class="pencil"><path class="pc-body" d="M238 28 L 268 4 L 276 14 L 246 38 Z"/><path class="pc-tip" d="M238 28 L 230 42 L 246 38"/><path class="pc-band" d="M262 9 L 270 19"/></g>
+        <g class="notes"><path d="M30 34 v -24 l 14 -4 v 22"/><circle cx="26" cy="34" r="5"/><circle cx="40" cy="28" r="5"/></g>
+        <g class="notes n2"><path d="M246 214 v -20 l 12 -3 v 18"/><circle cx="242" cy="214" r="4.5"/><circle cx="254" cy="209" r="4.5"/></g>
+      </svg>
+    </div>
 
-      <!-- channel 4: every playlist at a glance, like the extended forecast -->
-      <div class="page" data-page="outlook">
-        <div class="outlook" id="outlook"></div>
-      </div>
+    <!-- the liner notes, on a sticky note -->
+    <div class="note liner" id="liner">
+      <p class="note-head">liner notes</p>
+      <p id="lnCount">sharpening the pencils…</p>
+      <p><b>paper:</b> lossless, straight from the studio</p>
+      <p><b>first page:</b> <span id="lnFirst">—</span></p>
+    </div>
 
-    </main>
+    <div class="cover-actions">
+      <button class="scribble-btn big" id="startBtn" type="button">
+        <svg class="scribble-ring boil" viewBox="0 0 300 110" aria-hidden="true"><path pathLength="1" d="M28 60 C 20 18, 140 8, 238 18 C 300 26, 296 92, 210 98 C 130 104, 34 102, 24 64 C 20 42, 70 22, 120 20"/></svg>
+        <span>press play &amp; colour it in</span>
+      </button>
+      <a class="scrawl flip" href="#now">or just flip through <span class="arrow" aria-hidden="true">↓</span></a>
+    </div>
 
-    <!-- the lower band: one line at a time on the left, the buttons on the right -->
-    <footer class="band">
-      <p class="band-text" id="bandText" aria-live="polite">CRMSN Local Music Forecast</p>
-      <div class="band-btns">
-        <button class="sq sq-ch" id="chPrev" type="button" aria-label="Previous channel" title="Previous channel"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 5v14L6 12z"/></svg></button>
-        <button class="sq sq-ch" id="chNext" type="button" aria-label="Next channel" title="Next channel"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 5v14l9-7z"/></svg></button>
-        <span class="band-gap" aria-hidden="true"></span>
-        <button class="sq player-skip" id="prevBtn" type="button" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
-        <button class="sq player-btn" id="playBtn" type="button" aria-label="Play" title="Play / pause">
-          <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>
-          <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>
-        </button>
-        <button class="sq player-skip" id="nextBtn" type="button" aria-label="Next track" title="Next track"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
-        <button class="sq mute-btn" type="button" aria-pressed="false" aria-label="Mute" title="Mute">
-          <svg class="icon-sound" viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <svg class="icon-muted" viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-      </div>
-    </footer>
+    <p class="margin-note mn-1" aria-hidden="true">← click anywhere on the paper</p>
+    <p class="margin-note mn-2" aria-hidden="true">(it's black &amp; white until the music starts)</p>
   </section>
 
-  <!-- ===== the intro: what this is, what's on, and a way in ===== -->
-  <section class="intro" id="intro" aria-label="Intro">
-    <div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="bug intro-bug" aria-hidden="true"><span>CRMSN</span><span>MUSIC</span></div>
+  <!-- ===== page 2: now playing ===== -->
+  <section class="spread now" id="now" aria-label="Now playing">
+    <h2 class="page-title"><span class="hl">now playing</span></h2>
 
-    <div class="intro-center">
-      <p class="intro-title">CRMSN<br>Local Music Forecast</p>
-      <div class="cd" aria-hidden="true">
-        <i class="cd-sheen"></i>
-        <svg class="cd-print" viewBox="-50 -50 100 100">
-          <defs><path id="cdRing" d="M0 -21.5 A21.5 21.5 0 1 1 -0.01 -21.5"/></defs>
-          <text><textPath href="#cdRing">CRMSN · LOCAL MUSIC FORECAST · CRMSN · LOCAL MUSIC FORECAST ·</textPath></text>
+    <div class="now-grid" id="player" hidden>
+      <!-- a record player you can poke -->
+      <div class="deckart">
+        <button class="turntable boil" id="discBtn" type="button" aria-label="Play">
+          <svg viewBox="0 0 320 260" aria-hidden="true">
+            <path class="tt-base" d="M14 34 C 100 26, 220 30, 306 36 C 310 110, 308 180, 302 246 C 210 252, 110 250, 18 244 C 12 170, 10 100, 14 34 Z"/>
+            <path class="tt-base2" d="M20 40 C 110 34, 210 38, 300 42 M24 238 C 110 244, 210 244, 296 240"/>
+            <circle cx="140" cy="140" r="98" class="tt-platter"/>
+            <g class="disc">
+              <circle cx="140" cy="140" r="88" class="disc-body"/>
+              <circle cx="140" cy="140" r="74" class="groove"/><circle cx="140" cy="140" r="62" class="groove"/><circle cx="140" cy="140" r="50" class="groove"/>
+              <path class="disc-shine" d="M86 92 C 98 76, 116 66, 136 62"/>
+              <circle cx="140" cy="140" r="30" class="disc-label"/>
+              <path class="disc-scrawl" d="M124 136 c 6 -6, 10 6, 16 0 s 10 6, 16 0"/>
+              <circle cx="140" cy="140" r="3.5" class="disc-hole"/>
+            </g>
+            <g class="arm">
+              <circle cx="272" cy="58" r="14" class="arm-pivot"/>
+              <path class="arm-rod" d="M272 58 C 276 110, 262 160, 226 188"/>
+              <path class="arm-head" d="M214 182 l 18 -6 l 6 16 l -18 6 z"/>
+            </g>
+            <g class="knobs"><circle cx="276" cy="210" r="9"/><circle cx="276" cy="232" r="5"/></g>
+          </svg>
+        </button>
+        <!-- he dances when there's something to dance to -->
+        <svg class="dancer boil" id="dancer" viewBox="0 0 120 170" aria-hidden="true">
+          <g class="dn-body">
+            <circle cx="60" cy="30" r="16" class="dn-head"/>
+            <path class="dn-face" d="M54 28 v2 M66 28 v2 M54 37 c 4 4, 8 4, 12 0"/>
+            <path class="dn-torso" d="M60 46 L 60 104"/>
+            <path class="dn-arm dn-arm-l" d="M60 60 L 32 80 L 22 60"/>
+            <path class="dn-arm dn-arm-r" d="M60 60 L 88 80 L 98 60"/>
+            <path class="dn-leg dn-leg-l" d="M60 104 L 42 132 L 40 160"/>
+            <path class="dn-leg dn-leg-r" d="M60 104 L 78 132 L 80 160"/>
+          </g>
         </svg>
       </div>
-      <dl class="forecast" id="forecast">
-        <div><dt>Today's outlook</dt><dd id="fcOutlook">Loading the playlists…</dd></div>
-        <div><dt>Conditions</dt><dd>Lossless, straight from the studio</dd></div>
-        <div><dt>Up first</dt><dd id="fcFirst">—</dd></div>
-      </dl>
-      <div class="intro-actions">
-        <button class="intro-start" id="listenBtn" type="button">Start Broadcast</button>
-        <button class="intro-quiet" id="introSkip" type="button">Look around first</button>
+
+      <div class="now-info">
+        <p class="scrawl now-label">on the turntable:</p>
+        <p class="now-title" id="playerTitle">—</p>
+        <p class="now-file" id="playerFile"></p>
+        <dl class="now-stats">
+          <div><dt>sketchbook</dt><dd id="nowList">—</dd></div>
+          <div><dt>page</dt><dd id="nowNum">—</dd></div>
+          <div><dt>paper</dt><dd id="nowFmt">—</dd></div>
+          <div><dt>time</dt><dd><span id="timeCur">0:00</span> / <span id="timeDur">0:00</span></dd></div>
+        </dl>
+
+        <div class="wave-wrap">
+          <canvas class="wave" id="wave" tabindex="0" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="Click or drag to seek"></canvas>
+        </div>
+
+        <div class="now-toggles">
+          <button class="check" id="shuffleBtn" type="button" aria-pressed="false">
+            <svg viewBox="0 0 40 40" class="boil" aria-hidden="true"><path class="box" d="M6 8 C 14 5, 28 6, 34 7 C 35 16, 34 26, 33 34 C 24 35, 14 35, 6 33 C 5 24, 6 16, 6 8 Z"/><path class="tick" pathLength="1" d="M10 20 L 18 29 L 38 2"/></svg>
+            shuffle
+          </button>
+          <button class="crayon-btn" id="crayonBtn" type="button" title="Colour: follows the music, always on, or pencil only">
+            <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 32 L 26 8 L 33 13 L 15 37 Z M8 32 L 6 38 L 15 37 M26 8 L 29 4 L 36 9 L 33 13"/></svg>
+            colour: <span id="crayonName">auto</span>
+          </button>
+          <button class="flipper" id="scopeSwitch" type="button" role="switch" aria-checked="false" title="Play across every sketchbook, or stay in this one">
+            plays from: <span class="opt opt-all">every book</span><span class="slash">/</span><span class="opt opt-list">this book</span>
+          </button>
+        </div>
+
+        <div class="queue" id="queue" hidden>
+          <div class="queue-head">
+            <p class="scrawl queue-label">up next:</p>
+            <button class="queue-clear" id="queueClear" type="button">clear</button>
+          </div>
+          <ol class="queue-list" id="queueList"></ol>
+        </div>
       </div>
-      <p class="intro-loc">
-        <a href="https://soundcloud.com/officialcrmsn" target="_blank" rel="noopener">SoundCloud</a>
-        <button class="theme-btn" type="button" title="Change the colour scheme">Picture: <span class="theme-name">Classic</span>
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.4zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
-        </button>
-      </p>
     </div>
+    <p class="note empty" id="trackEmpty" hidden>no songs in the book yet — check back soon.</p>
+    <audio id="audio" preload="metadata"></audio>
   </section>
 
-  <!-- the tape: noise, scanlines and a soft rolling band over everything -->
-  <div class="vhs" aria-hidden="true"><i class="vhs-noise"></i><i class="vhs-band"></i></div>
+  <!-- ===== page 3: the music draws itself ===== -->
+  <section class="spread drawing" id="machine" aria-label="Drawing machine">
+    <h2 class="page-title"><span class="hl hl-2">the drawing machine</span></h2>
+    <p class="scrawl page-sub">the music draws itself. pick a pen:</p>
+    <div class="machine">
+      <canvas id="viz" class="viz" aria-label="Music visualizer, drawn by hand" title="Click to change the drawing"></canvas>
+      <p class="viz-hint scrawl" id="vizHint" hidden>this one hasn't been drawn yet — just vibes</p>
+    </div>
+    <div class="modes" id="vizModes" role="group" aria-label="Drawing style"></div>
+  </section>
+
+  <!-- ===== page 4: every playlist, as a sketchbook on the desk ===== -->
+  <section class="spread books" id="books" aria-label="Sketchbooks">
+    <h2 class="page-title"><span class="hl hl-3">sketchbooks</span></h2>
+    <p class="scrawl page-sub">every playlist, taped in. tap a line to play it, right-click to queue it.</p>
+    <div class="desk" id="trackList"></div>
+  </section>
+
+  <footer class="colophon">
+    <p class="scrawl">drawn by hand(ish) · <a href="https://soundcloud.com/officialcrmsn" target="_blank" rel="noopener">soundcloud</a></p>
+    <p class="keys">keys: <kbd>space</kbd> play / pause · <kbd>←</kbd><kbd>→</kbd> 5 s · <kbd>0</kbd>–<kbd>9</kbd> jump through the song</p>
+  </footer>
+</main>
+
+<!-- right-click a song: a torn-off note with what to do with it -->
+<div class="ctx" id="ctxMenu" role="menu" aria-label="Song" hidden>
+  <button type="button" role="menuitem" data-act="now">play now</button>
+  <button type="button" role="menuitem" data-act="next">play next</button>
+  <button type="button" role="menuitem" data-act="queue">add to queue</button>
 </div>
 
-<script src="script.js?v=20261111d"></script>
-<script src="tv.js?v=20261111d"></script>
+<!-- the dancer: an original pencil-drawn girl who dances to whatever's on. grab her and put her anywhere -->
+<div class="waifu" id="waifu" aria-hidden="true">
+  <span class="wf-tip" id="wfTip">drag me anywhere ↓</span>
+  <svg viewBox="0 0 200 360" class="boil">
+    <g id="wf-all">
+      <!-- long hair, behind everything -->
+      <g id="wf-hairback">
+        <path id="wf-lockL" class="wf-hair" d="M100 34 C 70 32, 54 52, 57 82 C 54 130, 48 182, 54 230 C 64 218, 74 204, 80 192 C 76 150, 80 112, 100 102 Z"/>
+        <path id="wf-lockR" class="wf-hair" d="M100 34 C 130 32, 146 52, 143 82 C 146 130, 152 182, 146 230 C 136 218, 126 204, 120 192 C 124 150, 120 112, 100 102 Z"/>
+      </g>
+      <!-- legs: outline, skin, thigh-high sock, shoe -->
+      <path id="wf-legLo" class="wf-limb-out wf-leg-o"/><path id="wf-legL" class="wf-skin-stroke wf-leg-s"/><path id="wf-sockL" class="wf-sock"/>
+      <path id="wf-legRo" class="wf-limb-out wf-leg-o"/><path id="wf-legR" class="wf-skin-stroke wf-leg-s"/><path id="wf-sockR" class="wf-sock"/>
+      <ellipse id="wf-shoeL" class="wf-shoe" rx="10" ry="6"/><ellipse id="wf-shoeR" class="wf-shoe" rx="10" ry="6"/>
+      <!-- skirt -->
+      <g id="wf-pelvis">
+        <path class="wf-skirt" d="M80 194 L 120 194 L 140 238 C 118 247, 82 247, 60 238 Z"/>
+        <path class="wf-line" d="M80 199 L 120 199 M92 200 L 84 243 M100 200 L 100 245 M108 200 L 116 243 M72 236 L 76 220"/>
+      </g>
+      <!-- body, arms, head -->
+      <g id="wf-torso">
+        <path class="wf-skin" d="M94 110 L 94 132 L 106 132 L 106 110 Z"/>
+        <path class="wf-skin" d="M80 178 C 86 182, 114 182, 120 178 L 118 198 L 82 198 Z"/>
+        <path class="wf-hoodie" d="M73 134 C 86 126, 114 126, 127 134 C 131 150, 133 166, 131 181 C 116 187, 84 187, 69 181 C 67 166, 69 150, 73 134 Z"/>
+        <path class="wf-line" d="M84 130 C 88 141, 112 141, 116 130 M95 139 v 15 M105 139 v 15"/>
+        <path class="wf-heart" d="M100 172 C 92 166, 90 158, 96 157 C 99 156, 100 159, 100 160 C 100 159, 101 156, 104 157 C 110 158, 108 166, 100 172 Z"/>
+        <path id="wf-armLfo" class="wf-limb-out wf-fo-o"/><path id="wf-armLf" class="wf-skin-stroke wf-fo-s"/>
+        <path id="wf-armLso" class="wf-limb-out wf-sl-o"/><path id="wf-armLs" class="wf-sleeve"/>
+        <path id="wf-armRfo" class="wf-limb-out wf-fo-o"/><path id="wf-armRf" class="wf-skin-stroke wf-fo-s"/>
+        <path id="wf-armRso" class="wf-limb-out wf-sl-o"/><path id="wf-armRs" class="wf-sleeve"/>
+        <circle id="wf-handL" class="wf-skin" r="5.5"/><circle id="wf-handR" class="wf-skin" r="5.5"/>
+        <g id="wf-head">
+          <path class="wf-skin" d="M66 72 C 66 98, 82 114, 100 118 C 118 114, 134 98, 134 72 C 134 58, 66 58, 66 72 Z"/>
+          <g class="wf-blush"><ellipse cx="76" cy="102" rx="7" ry="3.5"/><ellipse cx="124" cy="102" rx="7" ry="3.5"/></g>
+          <g id="wf-eyes">
+            <g id="wf-eyeL"><ellipse class="wf-white" cx="84" cy="89" rx="8.5" ry="11"/><ellipse class="wf-iris" cx="84" cy="90.5" rx="6.8" ry="9"/><ellipse class="wf-pupil" cx="84" cy="92" rx="3.2" ry="4.4"/><circle class="wf-shine" cx="81" cy="86" r="2.8"/><circle class="wf-shine" cx="87" cy="95" r="1.3"/><path class="wf-lash" d="M73 83 C 77 75, 91 75, 95 82"/></g>
+            <g id="wf-eyeR"><ellipse class="wf-white" cx="116" cy="89" rx="8.5" ry="11"/><ellipse class="wf-iris" cx="116" cy="90.5" rx="6.8" ry="9"/><ellipse class="wf-pupil" cx="116" cy="92" rx="3.2" ry="4.4"/><circle class="wf-shine" cx="113" cy="86" r="2.8"/><circle class="wf-shine" cx="119" cy="95" r="1.3"/><path class="wf-lash" d="M105 82 C 109 75, 123 75, 127 83"/></g>
+          </g>
+          <path id="wf-eyesHappy" class="wf-lash" d="M75 92 C 79 82, 89 82, 93 92 M107 92 C 111 82, 121 82, 125 92" display="none"/>
+          <path id="wf-eyesDizzy" class="wf-lash" d="M76 83 L 91 90 L 76 97 M124 83 L 109 90 L 124 97" display="none"/>
+          <path id="wf-mouthSmile" class="wf-line" d="M95 105 C 98 108.5, 102 108.5, 105 105"/>
+          <path id="wf-mouthOpen" class="wf-mouth" d="M93 104 C 96 113, 104 113, 107 104 Z" display="none"/>
+          <ellipse id="wf-mouthO" class="wf-mouth" cx="100" cy="107" rx="3.5" ry="4.5" display="none"/>
+          <!-- side locks and bangs -->
+          <path class="wf-hair" d="M65 62 C 56 90, 60 122, 53 150 C 65 134, 71 106, 71 76 Z"/>
+          <path class="wf-hair" d="M135 62 C 144 90, 140 122, 147 150 C 135 134, 129 106, 129 76 Z"/>
+          <path class="wf-hair" d="M62 72 C 58 42, 88 31, 102 33 C 124 33, 144 46, 139 74 L 131 62 L 125 77 L 117 58 L 109 75 L 99 56 L 91 75 L 83 58 L 75 75 L 69 62 Z"/>
+          <path class="wf-line" d="M101 34 C 97 22, 108 15, 114 10"/>
+          <!-- cat-ear headphones -->
+          <path class="wf-phones-band" d="M60 74 C 54 18, 146 18, 140 74"/>
+          <path class="wf-phones" d="M72 34 L 66 12 L 88 26 Z M128 34 L 134 12 L 112 26 Z"/>
+          <path class="wf-ear-in" d="M72 29 L 69 18 L 81 26 M128 29 L 131 18 L 119 26"/>
+          <ellipse class="wf-phones" cx="61" cy="82" rx="8" ry="13"/><ellipse class="wf-phones" cx="139" cy="82" rx="8" ry="13"/>
+        </g>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<!-- the strip of masking tape at the bottom: the controls, always in reach -->
+<div class="tape" role="region" aria-label="Player controls">
+  <button class="tb" id="prevBtn" type="button" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M10 9 C 9 18, 10 24, 10 31 M31 9 C 24 14, 18 18, 13 20 C 19 24, 25 28, 31 31 C 32 24, 31 16, 31 9 Z"/></svg></button>
+  <button class="tb tb-play" id="playBtn" type="button" aria-label="Play" title="Play / pause">
+    <svg class="icon-play" viewBox="0 0 40 40" aria-hidden="true"><path d="M12 7 C 20 12, 27 16, 33 20 C 26 25, 19 29, 12 33 C 11 24, 11 16, 12 7 Z"/></svg>
+    <svg class="icon-pause" viewBox="0 0 40 40" aria-hidden="true"><path d="M13 8 C 12 16, 13 24, 13 32 M27 8 C 26 16, 27 24, 27 32"/></svg>
+  </button>
+  <button class="tb" id="nextBtn" type="button" aria-label="Next track" title="Next track"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M30 9 C 31 18, 30 24, 30 31 M9 9 C 16 14, 22 18, 27 20 C 21 24, 15 28, 9 31 C 8 24, 9 16, 9 9 Z"/></svg></button>
+  <div class="tape-now">
+    <p class="tape-title" id="tapeTitle">nothing on yet</p>
+    <div class="tape-bar" id="tapeBar" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="tapeFill"></i></div>
+  </div>
+  <p class="tape-time" aria-label="Time"><span id="tapeCur">0:00</span> / <span id="tapeDur">0:00</span></p>
+  <div class="vol" id="vol">
+    <button class="tb" id="volBtn" type="button" aria-label="Volume" title="Volume" data-level="2">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 15 L 13 15 L 22 7 C 23 16, 23 25, 22 33 L 13 25 L 6 25 Z"/><path class="vw1" d="M27 14 C 30 18, 30 22, 27 26"/><path class="vw2" d="M31 10 C 37 16, 37 24, 31 30"/><path class="vx" d="M27 15 L 36 25 M36 15 L 27 25"/></svg>
+    </button>
+    <div class="vol-slot"><input class="vol-range" id="volRange" type="range" min="0" max="100" step="1" value="100" aria-label="Volume"></div>
+  </div>
+</div>
+
+<script src="sketch.js?v=20261206g"></script>
+<script type="module" src="sumi.js?v=20261206r"></script>
 </body>
 </html>

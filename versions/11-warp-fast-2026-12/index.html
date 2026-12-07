@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CRMSN — warp</title>
+<meta name="description" content="Official site and music for CRMSN. Every song folds an endless fractal universe, and Sumi rides through it. Steer, charge, drop, or take her hand and lead her.">
+<meta name="theme-color" content="#07000a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
+} }
+</script>
+<link rel="stylesheet" href="warp.css?v=20261206d">
+</head>
+<body>
+
+<!-- the world: a fractal the song folds, and Sumi riding through it -->
+<canvas id="gl" class="gl" aria-hidden="true"></canvas>
+
+<section class="intro" id="intro" aria-labelledby="introH">
+  <h1 class="intro-mark" id="introH" aria-label="CRMSN"><span data-t="CRMSN">CRMSN</span></h1>
+  <p class="intro-line">every song folds a universe. sumi rides it.</p>
+  <button class="enter" id="enterBtn" type="button"><span>enter the warp</span></button>
+  <ul class="intro-how">
+    <li><b>move</b> to steer</li>
+    <li><b>hold</b> to charge, <b>let go</b> to drop</li>
+    <li><b>scroll</b> to fold space</li>
+    <li><b>grab sumi</b> to spin her</li>
+    <li><b>lead her</b>: her hand follows yours</li>
+  </ul>
+  <p class="intro-note">sound on · <span id="loadNote">loading the universe…</span></p>
+</section>
+
+<header class="top">
+  <a class="mark" href="#" aria-label="CRMSN" data-t="CRMSN">CRMSN</a>
+  <nav class="menu" aria-label="Controls">
+    <button class="chip" id="worldBtn" type="button" title="Switch worlds (W)"><span class="chip-k">world</span> <span id="worldName">foam</span></button>
+    <button class="chip chip-cam" id="leadBtn" type="button" aria-pressed="false" title="Her hand follows your cursor (L)"><span class="rec" aria-hidden="true"></span><span id="leadLbl">lead her</span></button>
+    <button class="chip" type="button" data-open="songs" aria-expanded="false" aria-controls="drawer">songs</button>
+    <button class="chip" type="button" data-open="about" aria-expanded="false" aria-controls="drawer">about</button>
+  </nav>
+</header>
+
+<div class="fold" id="fold" aria-hidden="true"><span class="fold-k">fold</span><span id="foldV">0</span></div>
+<div class="charge" id="charge" aria-hidden="true"><i></i></div>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+<section class="deck" aria-labelledby="npH">
+  <h2 class="sr-only" id="npH">Now playing</h2>
+  <p class="np-col" id="npCol">—</p>
+  <p class="np" id="npTitle" aria-live="polite">tuning…</p>
+  <p class="np-meta" id="npMeta">—</p>
+  <div class="seek" id="seek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+    <span class="seek-fill" id="seekFill"></span>
+    <span class="seek-tip" id="seekTip" aria-hidden="true">0:00</span>
+  </div>
+  <div class="row-ctl">
+    <span class="time" id="tCur">0:00</span>
+    <div class="transport">
+      <button class="t" id="prevBtn" type="button" aria-label="Previous song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h1.8v12H5zM16 4 8 10l8 6z"/></svg></button>
+      <button class="t t-big" id="playBtn" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4h3v12h-3zM11.5 4h3v12h-3z"/></svg></button>
+      <button class="t" id="nextBtn" type="button" aria-label="Next song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.2 4H15v12h-1.8zM4 4l8 6-8 6z"/></svg></button>
+    </div>
+    <span class="time" id="tDur">0:00</span>
+  </div>
+  <div class="row-opt">
+    <button class="pill" id="shuffleBtn" type="button" aria-pressed="false">shuffle</button>
+    <button class="pill" id="muteBtn" type="button" aria-pressed="false">mute</button>
+  </div>
+</section>
+
+<aside class="drawer" id="drawer" data-pane="songs" aria-hidden="true" inert>
+  <button class="x" id="closeDrawer" type="button" aria-label="Close">×</button>
+  <div class="pane pane-songs">
+    <h2 class="big" id="songsH" tabindex="-1">songs</h2>
+    <div class="cols" id="cols" role="tablist" aria-label="Collections"></div>
+    <ol class="list" id="list"></ol>
+    <p class="none" id="none" hidden>The songs didn't load. Try a refresh.</p>
+  </div>
+  <div class="pane pane-about">
+    <h2 class="big" id="aboutH" tabindex="-1">about</h2>
+    <p>CRMSN makes music. Here every song is a place: its twenty-four slices of sound, from the lowest bass to the highest hats, are wrapped around the tunnel walls, its beat drives the flight, and its shape folds the fractal you're flying through. No two seconds of it are the same, and none of it is a video: it's all drawn live, sixty times a second, by your graphics card.</p>
+    <p>Sumi rides along. She dances to the beat on her own, or press <b>lead her</b> and her hand reaches for your cursor: take her up, down, side to side.</p>
+    <p class="stats"><span id="sSongs">—</span> songs <i>/</i> <span id="sCols">—</span> collections <i>/</i> <span id="sHours">—</span> hours</p>
+    <h3 class="keys-h">keys</h3>
+    <dl class="keys">
+      <dt>space</dt><dd>play / pause</dd>
+      <dt>← →</dt><dd>5 seconds</dd>
+      <dt>0–9</dt><dd>jump to that tenth of the song</dd>
+      <dt>W</dt><dd>next world</dd>
+      <dt>L</dt><dd>lead her</dd>
+      <dt>hold</dt><dd>charge; let go to drop</dd>
+      <dt>scroll</dt><dd>fold space</dd>
+    </dl>
+    <ul class="links" id="links" aria-label="Elsewhere"></ul>
+    <p class="foot">© 2026 CRMSN</p>
+  </div>
+</aside>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="warp.js?v=20261206d"></script>
+<script type="module" src="world.js?v=20261206d"></script>
+</body>
+</html>

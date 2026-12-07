@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CRMSN — magnetic</title>
+<meta name="description" content="Official site and music for CRMSN. A liquid that listens.">
+<meta name="theme-color" content="#eeefec">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Hanken+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="magnet.css?v=20261206a">
+</head>
+<body>
+
+<a class="skip" href="#play">Skip to the player</a>
+
+<!-- the liquid: one drop of crimson ferrofluid, drawn in WebGL, floating over the page -->
+<canvas id="fluid" class="fluid" aria-hidden="true"></canvas>
+
+<header class="bar">
+  <a class="bar-mark" href="#top">CRMSN</a>
+  <nav class="bar-nav" aria-label="Sections">
+    <a href="#top">Liquid</a>
+    <a href="#play">Play</a>
+    <a href="#index">Index</a>
+    <a href="#about">About</a>
+  </nav>
+  <div class="bar-player">
+    <button class="bar-btn" id="barPlay" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z"/></svg></button>
+    <span class="bar-title"><span id="barTitle">—</span></span>
+    <span class="bar-time" id="barTime">0:00</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ===== the drop ===== -->
+  <section class="hero" id="top" data-blob="0.5 0.56 1">
+    <p class="hero-kicker behind"><span>Fig. 1</span> A liquid that listens</p>
+    <h1 class="mega behind" id="mega" aria-label="CRMSN"><span>C</span><span>R</span><span>M</span><span>S</span><span>N</span></h1>
+    <div class="hero-foot front">
+      <p class="hint"><b>Your cursor is a magnet.</b> Hold to pull harder. Click to splash. Press play and the drop moves to the music.</p>
+      <button class="start" id="startBtn" type="button"><span class="start-dot" aria-hidden="true"></span>Play</button>
+    </div>
+  </section>
+
+  <!-- ===== the player ===== -->
+  <section class="play" id="play" data-blob="0.27 0.52 0.78" aria-labelledby="playHeading">
+    <div class="play-grid">
+      <div class="play-space" aria-hidden="true"></div>
+      <div class="play-panel front">
+        <p class="label"><span>Fig. 2</span> <span id="playHeading">Now playing</span></p>
+        <p class="np-collection" id="npCollection">—</p>
+        <p class="np-title" id="npTitle" aria-live="polite">Loading</p>
+        <p class="np-sub"><span id="npArtist">—</span> <span class="sl">/</span> <span id="npPos">—</span> <span class="sl">/</span> <span id="npFile" class="mono"></span></p>
+
+        <div class="scrub" id="scrub" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+          <span class="scrub-line" aria-hidden="true"><span class="scrub-fill" id="scrubFill"></span></span>
+          <span class="scrub-drop" id="scrubDrop" aria-hidden="true"></span>
+          <span class="scrub-ghost" id="scrubGhost" aria-hidden="true">0:00</span>
+        </div>
+        <p class="clock"><span id="tCur">0:00</span><span id="tDur">0:00</span></p>
+
+        <div class="transport">
+          <button class="tp" id="prevBtn" type="button" aria-label="Previous song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h2v12H5zM16 4 8 10l8 6z"/></svg></button>
+          <button class="tp tp-main" id="playBtn" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z"/></svg></button>
+          <button class="tp" id="nextBtn" type="button" aria-label="Next song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4h2v12h-2zM4 4l8 6-8 6z"/></svg></button>
+          <span class="tp-gap"></span>
+          <button class="chip" id="shuffleBtn" type="button" aria-pressed="false">Shuffle</button>
+          <button class="chip" id="muteBtn" type="button" aria-pressed="false">Mute</button>
+        </div>
+        <p class="keys mono">Space play / pause · ← → 5 s · 0–9 jump</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== the index ===== -->
+  <section class="index" id="index" data-blob="0.9 0.5 0.4" aria-labelledby="indexHeading">
+    <div class="index-head front">
+      <p class="label"><span>Fig. 3</span> Index</p>
+      <h2 class="big" id="indexHeading">Every song</h2>
+      <div class="filters">
+        <div class="tabs" id="tabs" role="tablist" aria-label="Collections"></div>
+        <label class="search"><span class="sr-only">Search songs</span><input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false"></label>
+      </div>
+    </div>
+    <div class="table front" role="region" aria-label="Songs">
+      <div class="thead mono" aria-hidden="true"><span>No.</span><span>Title</span><span>Collection</span><span>Length</span></div>
+      <ol class="rows" id="rows"></ol>
+      <p class="none" id="none" hidden>Nothing matches.</p>
+    </div>
+  </section>
+
+  <!-- ===== about ===== -->
+  <section class="about" id="about" data-blob="0.8 0.5 0.6" aria-labelledby="aboutHeading">
+    <div class="about-grid front">
+      <p class="label"><span>Fig. 4</span> About</p>
+      <h2 class="big" id="aboutHeading">Music with a<br>magnetic field.</h2>
+      <p class="about-text">Ferrofluid is a liquid full of tiny pieces of iron. Hold a magnet near it and it stands up in spikes; move the magnet and the spikes follow. The drop on this page does the same with sound: each spike is a slice of the music, from the lowest bass to the highest hats, and the beat makes it jump.</p>
+      <dl class="stats">
+        <div><dt>Songs</dt><dd id="sSongs">—</dd></div>
+        <div><dt>Collections</dt><dd id="sCols">—</dd></div>
+        <div><dt>Hours</dt><dd id="sHours">—</dd></div>
+      </dl>
+      <ul class="links" id="links" aria-label="Elsewhere"></ul>
+    </div>
+    <footer class="foot mono front">© 2026 CRMSN</footer>
+  </section>
+
+</main>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="magnet.js?v=20261206a"></script>
+</body>
+</html>

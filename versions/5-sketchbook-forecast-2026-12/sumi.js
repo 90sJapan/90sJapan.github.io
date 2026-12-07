@@ -1,0 +1,545 @@
+/* =========================================================================
+   Sumi, in 3D. A VRM (sumi/sumi.vrm) on a small transparent canvas that
+   floats over the page. She dances to whatever's playing — the beat she
+   locks onto comes from sketch.js (window.crmsn) — and you can pick her up
+   and carry her anywhere. Until she's loaded (or if WebGL isn't there) the
+   2D girl from sketch.js keeps dancing instead.
+   ========================================================================= */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+const C = window.crmsn;
+const root = document.documentElement;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, u) => a + (b - a) * u;
+const D = Math.PI / 180, PI = Math.PI;
+const MODEL = 'sumi/sumi.vrm?v=1';
+
+function whenIdle(f) { (window.requestIdleCallback || (g => setTimeout(g, 300)))(f, { timeout: 3000 }); }
+// the 2D girl in sketch.js only appears if this one can't: no WebGL, the model won't load, or data saver is on
+const fallback = () => { root.classList.remove('has-sumi'); root.classList.add('no-sumi'); };
+root.classList.add('sumi-alive');
+if (C && !(navigator.connection && navigator.connection.saveData)) {
+  const go = () => whenIdle(() => start().catch(fallback));
+  if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+} else fallback();
+
+async function start() {
+  const reduced = C.reduced;
+
+  /* ---------- the stage: a fixed box with a transparent canvas ---------- */
+  const wrap = document.createElement('div');
+  wrap.className = 'sumi'; wrap.setAttribute('aria-hidden', 'true');
+  const canvas = document.createElement('canvas');
+  const tip = document.createElement('span');
+  tip.className = 'wf-tip'; tip.textContent = 'drag me anywhere ↓';
+  wrap.append(canvas, tip);
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true }); }
+  catch (e) { fallback(); return; }
+  renderer.setClearColor(0x000000, 0);
+  document.body.appendChild(wrap);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(20, 0.6, 0.1, 30);
+  const sun = new THREE.DirectionalLight(0xffffff, PI);
+  sun.position.set(0.6, 1.4, 2).normalize();
+  scene.add(sun);
+
+  /* ---------- her ---------- */
+  const loader = new GLTFLoader();
+  loader.register(p => new VRMLoaderPlugin(p));
+  let gltf;
+  try { gltf = await loader.loadAsync(MODEL); } catch (e) { wrap.remove(); renderer.dispose(); fallback(); return; }
+  const vrm = gltf.userData.vrm;
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  VRMUtils.combineSkeletons(gltf.scene);
+  vrm.scene.traverse(o => { o.frustumCulled = false; });
+  // physics, retuned for dancing: VRoid's defaults are set up for standing still
+  for (const j of (vrm.springBoneManager ? vrm.springBoneManager.joints : [])) {
+    // arms and hands don't push the hair: with her hands up by her head they'd shove it around
+    j.colliderGroups = j.colliderGroups.filter(g => !/Arm|Hand/.test(g.name || ''));
+    const n = j.bone.name, st = j.settings;
+    if (/Hair/.test(n)) { st.dragForce = Math.max(st.dragForce, 0.55); st.stiffness *= 1.3; }   // sways, doesn't whip
+    else if (/Bust/.test(n)) { st.dragForce = 0.7; st.stiffness = 2; }                          // keep it still
+    else st.dragForce = Math.max(st.dragForce, 0.3);                                            // strings settle
+  }
+
+  // outer: hops, spins and squashes (around her feet); pivot: swings from where you hold her
+  const outer = new THREE.Group(), pivot = new THREE.Group();
+  scene.add(outer); outer.add(pivot); pivot.add(vrm.scene);
+
+  const B = n => vrm.humanoid.getNormalizedBoneNode(n);
+  const bone = {};
+  ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head',
+   'leftShoulder', 'rightShoulder', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand',
+   'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'].forEach(n => { bone[n] = B(n); });
+  const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
+  const fingers = { L: [], R: [] }, thumbs = { L: [], R: [] };
+  for (const [s, side] of [['L', 'left'], ['R', 'right']]) {
+    for (const f of FINGERS) ['Proximal', 'Intermediate', 'Distal'].forEach((j, k) => { const n = B(side + f + j); if (n) fingers[s].push([n, f, k]); });
+    ['ThumbProximal', 'ThumbDistal'].forEach(j => { const n = B(side + j); if (n) thumbs[s].push(n); });
+  }
+
+  // measure her in the rest pose
+  outer.updateMatrixWorld(true);
+  const wpos = n => n.getWorldPosition(new THREE.Vector3());
+  const restHips = bone.hips.position.clone();
+  const headY = wpos(bone.head).y;
+  const dirTo = child => child.position.clone().normalize();
+  const rest = {
+    lua: dirTo(bone.leftLowerArm), lla: dirTo(bone.leftHand), rua: dirTo(bone.rightLowerArm), rla: dirTo(bone.rightHand),
+    lul: dirTo(bone.leftLowerLeg), lll: dirTo(bone.leftFoot), rul: dirTo(bone.rightLowerLeg), rll: dirTo(bone.rightFoot),
+  };
+  const legA = bone.leftLowerLeg.position.length(), legB = bone.leftFoot.position.length();
+  const footL0 = wpos(bone.leftFoot), footR0 = wpos(bone.rightFoot);
+  pivot.position.y = headY; vrm.scene.position.y = -headY;     // she swings from about head height
+
+  /* ---------- framing: feet at the bottom, room above for raised arms ---------- */
+  let W = 0, H = 0;
+  const bottom = -0.04, top = headY + 0.72, fov = 20;
+  function size() {
+    W = wrap.clientWidth; H = wrap.clientHeight;
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H; camera.fov = fov;
+    const visH = top - bottom, dist = visH / 2 / Math.tan(fov / 2 * D);
+    camera.position.set(0, (top + bottom) / 2 + 0.12, dist);
+    camera.lookAt(0, (top + bottom) / 2, 0);
+    camera.updateProjectionMatrix();
+  }
+
+  /* ---------- where she stands (shared with the 2D girl) ---------- */
+  let x = 0, y = 0;
+  // the box is far wider than she is (so she can swing and fling her arms without hitting its edges);
+  // what's kept on screen is her, not the box
+  function place() {
+    const w = wrap.offsetWidth, h = wrap.offsetHeight, half = h * 0.12;
+    x = clamp(x, half - w / 2, innerWidth - half - w / 2); y = clamp(y, -h * 0.25, innerHeight - h * 0.85);
+    wrap.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+  }
+  const save = () => C.store.set('crmsn-sumi', JSON.stringify([(x + wrap.offsetWidth / 2) / innerWidth, y / innerHeight]));
+  {
+    let p = null; try { p = JSON.parse(C.store.get('crmsn-sumi')); } catch (e) {}
+    const w = wrap.offsetWidth, h = wrap.offsetHeight;
+    if (Array.isArray(p)) { x = p[0] * innerWidth - w / 2; y = p[1] * innerHeight; }
+    else { x = Math.max(8, innerWidth * 0.03) + h * 0.15 - w / 2; y = innerHeight - h - (innerWidth < 860 ? 64 : 84); }
+    if (C.store.get('crmsn-girl-tip') === '1') tip.classList.add('gone');
+  }
+  size(); place();
+  addEventListener('resize', () => { size(); place(); });
+
+  /* ---------- picking her up: only where she's actually drawn ---------- */
+  const gl = renderer.getContext(), px = new Uint8Array(7 * 7 * 4);
+  function hit(cx, cy) {
+    const r = canvas.getBoundingClientRect();
+    if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
+    const sx = Math.floor((cx - r.left) * canvas.width / r.width), sy = Math.floor((r.bottom - cy) * canvas.height / r.height);
+    gl.readPixels(clamp(sx - 3, 0, canvas.width - 7), clamp(sy - 3, 0, canvas.height - 7), 7, 7, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    for (let i = 3; i < px.length; i += 4) if (px[i] > 60) return true;
+    return false;
+  }
+  let drag = null, vx = 0, swallow = false, hover = false;
+  let dangle = 0, dangleV = 0, squash = 0, spin = 0, lookX = 0, lookY = 0, ptr = null;
+  const setHover = h => { if (h !== hover) { hover = h; root.classList.toggle('sumi-hover', h); } };
+  function down(e) {
+    if (drag || (e.pointerType === 'mouse' && e.button !== 0) || !hit(e.clientX, e.clientY)) return;
+    e.preventDefault(); e.stopPropagation();
+    drag = { id: e.pointerId, dx: e.clientX - x, dy: e.clientY - y, sx: e.clientX, sy: e.clientY, lx: e.clientX, t: performance.now(), moved: false };
+    swallow = true; root.classList.add('sumi-held');
+  }
+  function move(e) {
+    ptr = [e.clientX, e.clientY];
+    if (!drag) { if (e.pointerType === 'mouse') setHover(hit(e.clientX, e.clientY)); return; }
+    if (e.pointerId !== drag.id) return;
+    if (e.pointerType === 'mouse' && e.buttons === 0) { up({ pointerId: drag.id, type: 'pointercancel' }); return; }   // the button came up somewhere we didn't hear
+    e.preventDefault();
+    const now = performance.now(), dt = Math.max(1, now - drag.t) / 1000;
+    vx = lerp(vx, (e.clientX - drag.lx) / dt, 0.35); drag.t = now; drag.lx = e.clientX;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) drag.moved = true;
+    if (drag.moved) { x = e.clientX - drag.dx; y = e.clientY - drag.dy; place(); }
+  }
+  function up(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const moved = drag.moved; drag = null; vx = 0;
+    root.classList.remove('sumi-held');
+    if (moved) { squash = 1; save(); tip.classList.add('gone'); C.store.set('crmsn-girl-tip', '1'); }
+    else if (e.type === 'pointerup') {               // a tap: she spins, and leaves a heart behind
+      spin = 1; joy = 1;
+      const r = wrap.getBoundingClientRect();
+      C.stamp(r.left + scrollX + r.width * (0.42 + Math.random() * 0.16), r.top + scrollY + r.height * 0.08, 2, 40 + Math.random() * 20);
+    }
+    setTimeout(() => { swallow = false; }, 0);
+  }
+  document.addEventListener('pointerdown', down, true);
+  addEventListener('pointermove', move, true);
+  addEventListener('pointerup', up, true);
+  addEventListener('pointercancel', up, true);
+  addEventListener('blur', () => { if (drag) up({ pointerId: drag.id, type: 'pointercancel' }); });
+  document.addEventListener('click', e => { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } }, true);
+  // on touch screens, holding her shouldn't scroll the page
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; if (t && hit(t.clientX, t.clientY)) e.preventDefault(); }, { capture: true, passive: false });
+  document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { capture: true, passive: false });
+
+  /* ---------- the beat: lock onto the kicks sketch.js hears ---------- */
+  let ph = 0, period = 0.5, lastBeatAt = 0, joy = 0;
+  C.onBeat(() => {
+    const now = performance.now() / 1000, iv = now - lastBeatAt;
+    lastBeatAt = now;
+    if (iv > 0.25 && iv < 2.5) {
+      let p = iv; while (p < 0.38) p *= 2; while (p > 0.8) p /= 2;
+      period += (p - period) * 0.25;
+    }
+    if (!grid) ph += (Math.round(ph) - ph) * 0.4;     // only steer by ear when there's no beat map for this song
+    if (Math.random() < 0.25) joy = 1;
+  });
+
+  /* ---------- the beat map: beats/<file>.json, made by discog.py from the full-quality audio ----------
+     With it, where she is in the bar comes straight from the song's playback time, and every kick and snare
+     is known ahead of time, so a move can start just before a hit and land on it. */
+  const SMOOTH = 0.06, LEAD = 0.03;                                    // move a touch early: the eye forgives that, not lateness
+  let grid = null, gridFile = null;
+  function syncGrid() {
+    const f = C.file;
+    if (f === gridFile) return;
+    gridFile = f; grid = null;
+    if (!f) return;
+    fetch('beats/' + encodeURIComponent(f) + '.json')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d || gridFile !== f || !d.beats || d.beats.length < 4) return;
+        grid = { bar: d.bar | 0, beats: steady(Float64Array.from(d.beats, x => x / 1000)), period: 60 / d.bpm };
+      })
+      .catch(() => {});
+  }
+  function upper(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= x) lo = m + 1; else hi = m; } return lo; }
+  function beatAt(tt) {                                 // beats since the first downbeat, fractional
+    const b = grid.beats, n = b.length, i = upper(b, tt) - 1;
+    let x;
+    if (i < 0) x = (tt - b[0]) / grid.period;
+    else if (i >= n - 1) x = n - 1 + (tt - b[n - 1]) / grid.period;
+    else x = i + (tt - b[i]) / (b[i + 1] - b[i]);
+    return x - grid.bar;
+  }
+  function steady(b) {                                  // iron out beat-to-beat wobble: each beat = a straight-line fit of its 9 neighbours
+    const n = b.length, out = new Float64Array(n), R = 4;
+    for (let i = 0; i < n; i++) {
+      const lo = Math.max(0, i - R), hi = Math.min(n - 1, i + R);
+      let sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0;
+      for (let j = lo; j <= hi; j++) { sx += j; sy += b[j]; sxx += j * j; sxy += j * b[j]; m++; }
+      const den = m * sxx - sx * sx, slope = den ? (m * sxy - sx * sy) / den : 0;
+      out[i] = (sy - slope * sx) / m + slope * i;
+    }
+    for (let i = 1; i < n; i++) if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 1e-3;
+    return out;
+  }
+
+  /* ---------- poses ----------
+     Arms are directions in her chest's frame (x = her left, y = up, z = toward you); the right arm's x is mirrored.
+     Legs are solved so her feet stay planted (fl / fr nudge a foot: [x, lift, z]). Angles are degrees. */
+  const P = () => ({
+    hx: 0, hz: 0, crouch: 0.012, roll: 0, yaw: 0, sx: 0, sy: 0, sz: 0, cx: 0, cz: 0, nx: 0, ny: 0, nz: 0,
+    lu: [0.3, -0.95, 0.06], ll: [0.18, -0.95, 0.25], ru: [0.3, -0.95, 0.06], rl: [0.18, -0.95, 0.25],
+    lc: 0.35, rc: 0.35, lp: 0, rp: 0, fl: [0, 0, 0], fr: [0, 0, 0],
+  });
+  function mix(a, b, u) {
+    const o = {};
+    for (const k in a) { const p = a[k], q = b[k]; o[k] = Array.isArray(p) ? [lerp(p[0], q[0], u), lerp(p[1], q[1], u), lerp(p[2], q[2], u)] : lerp(p, q, u); }
+    return o;
+  }
+  const L3 = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
+
+  // the groove under every move: bounce on the beat, hips swing over two beats, head bobs
+  function groove(p, t, step) {
+    const { amp, s1, bnc } = t;
+    p.crouch = 0.018 + bnc * 0.05 * amp;
+    p.hx = s1 * 0.045 * amp; p.roll = s1 * 9 * amp; p.sz = -p.roll * 0.85; p.cz = -p.roll * 0.3;
+    p.yaw = Math.sin(PI * t.ph / 2) * 8 * amp;
+    const k = t.kick * amp, sn = t.snare * amp;
+    p.crouch += k * 0.035; p.roll += s1 * k * 4;          // every beat: drop into the knees
+    p.cx = bnc * 3 * amp + sn * 6; p.nx = bnc * 5 * amp + k * 6 - 2;   // 2 and 4: a chest pop
+    p.nz = Math.sin(PI * (t.ph - 0.35)) * 7 * amp;
+    p.fr[1] = Math.pow(Math.max(0, s1), 4) * 0.06 * amp * step;
+    p.fl[1] = Math.pow(Math.max(0, -s1), 4) * 0.06 * amp * step;
+    p.lu = [0.32, -0.93, 0.08 - s1 * 0.18 * amp]; p.ru = [0.32, -0.93, 0.08 + s1 * 0.18 * amp];
+    p.ll = [0.15, -0.8, 0.45]; p.rl = [0.15, -0.8, 0.45];
+  }
+  const MOVES = [
+    // hands on hips, big hip sway
+    function hips(p, t) {
+      groove(p, t, 0.6); p.hx *= 1.4; p.roll *= 1.5; p.sz *= 1.5;
+      p.lu = p.ru = [0.6, -0.62, -0.32]; p.ll = p.rl = [-0.7, -0.2, 0.45]; p.lc = p.rc = 0.6;
+    },
+    // fist pumps, one arm per beat
+    function pump(p, t) {
+      groove(p, t, 0.8);
+      const k = 0.5 + 0.5 * Math.cos(PI * t.ph), up = 0.75 + t.kick * 0.25;   // arm to arm, one per beat, reaching higher on each
+      p.lu = L3([0.35, -0.75, 0.45], [0.3, up, 0.45], k); p.ll = L3([0.05, 0.25, 0.97], [0.1, 0.95, 0.25], k);
+      p.ru = L3([0.35, -0.75, 0.45], [0.3, up, 0.45], 1 - k); p.rl = L3([0.05, 0.25, 0.97], [0.1, 0.95, 0.25], 1 - k);
+      p.lc = p.rc = 1;
+    },
+    // both hands up, waving with the sway
+    function wave(p, t) {
+      groove(p, t, 0.5);
+      p.lu = [0.5, 0.82, 0.18]; p.ru = [0.5, 0.82, 0.18];
+      p.ll = [0.12 + t.s1 * 0.3, 0.95, 0.2]; p.rl = [0.12 - t.s1 * 0.3, 0.95, 0.2];
+      p.lc = p.rc = 0.15; p.nx -= 4;
+    },
+    // clapping over her head on every beat
+    function clap(p, t) {
+      groove(p, t, 0.7);
+      const k = Math.max(t.snare, t.bnc * 0.35);         // hands meet on 2 and 4
+      p.lu = p.ru = [0.32, 0.9, 0.28];
+      p.ll = p.rl = L3([0.6, 0.78, 0.15], [-0.5, 0.82, 0.3], k);
+      p.lc = p.rc = 0.1; p.nx -= 6;
+    },
+    // disco: point up to one side, then down across, every two beats
+    function point(p, t) {
+      groove(p, t, 0.9); p.roll *= 1.3;
+      const q = Math.floor(t.ph / 2) % 2 === 0, k = clamp(Math.sin(PI * (t.ph % 2) / 2) * 2, 0, 1);
+      p.ru = q ? L3([0.6, 0.2, 0.75], [0.55, 0.8, 0.25], k) : L3([0.55, 0.8, 0.25], [-0.15, -0.65, 0.75], k);
+      p.ru = [p.ru[0], p.ru[1], p.ru[2] + t.snare * 0.35];  // jab on 2 and 4
+      p.rl = p.ru.slice(); p.rc = 1; p.rp = 1;
+      p.lu = [0.6, -0.62, -0.32]; p.ll = [-0.7, -0.2, 0.45]; p.lc = 0.6;
+      p.ny = q ? -10 : 8;
+    },
+    // idol: fists by her chin, head tilting side to side, little hops
+    function idol(p, t) {
+      groove(p, t, 1); p.crouch *= 1.3; p.nz *= 1.9;
+      p.nz += (Math.floor(t.ph) % 2 ? 1 : -1) * t.snare * 10;   // head flick on 2 and 4
+      p.lu = p.ru = [0.25, -0.82, 0.5]; p.ll = p.rl = [-0.4, 0.7, 0.6]; p.lc = p.rc = 1;
+      p.cx += 3;
+    },
+  ];
+  // standing about, waiting for music: breathing, weight shifting, hands loosely together in front
+  function idle(p, t) {
+    const c = t.clock;
+    p.hx = Math.sin(c * 0.45) * 0.018; p.roll = Math.sin(c * 0.45) * 3; p.sz = -p.roll * 0.8;
+    p.cx = Math.sin(c * 1.7) * 1.2; p.nz = Math.sin(c * 0.3 + 1) * 5; p.nx = 2;
+    p.lu = p.ru = [0.22, -0.9, 0.36]; p.ll = p.rl = [-0.55, -0.45, 0.7]; p.lc = p.rc = 0.4;
+  }
+  function held(p, t) {
+    const c = t.clock;
+    // arms flapping out at her sides (never overhead: the big cardigan sleeves balloon up there)
+    const a = Math.sin(c * 13), b = Math.sin(c * 12 + 1.3);
+    p.crouch = 0; p.lu = [0.42, -0.86 + a * 0.06, 0.28]; p.ru = [0.42, -0.86 + b * 0.06, 0.28];
+    p.ll = [0.3, -0.35 + a * 0.45, 0.85]; p.rl = [0.3, -0.35 + b * 0.45, 0.85];
+    p.lc = p.rc = 0.25; p.nx = -6;
+  }
+
+  /* ---------- applying a pose to the bones ---------- */
+  const e3 = new THREE.Euler(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
+  const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qInv = new THREE.Quaternion(), mInv = new THREE.Matrix4();
+  const DOWN_FWD_L = new THREE.Vector3(0.12, 0, 1).normalize(), DOWN_FWD_R = new THREE.Vector3(-0.12, 0, 1).normalize();
+  const rot = (n, x, y, z) => { if (n) n.quaternion.setFromEuler(e3.set(x * D, y * D, z * D)); };
+  const mpos = (n, out) => n.getWorldPosition(out).applyMatrix4(mInv);
+  const mquat = (n, out) => n.getWorldQuaternion(out).premultiply(qInv);
+  function aim(n, restDir, dirModel) {                  // point a bone along a model-space direction
+    mquat(n.parent, q1).invert();
+    n.quaternion.setFromUnitVectors(restDir, v4.copy(dirModel).applyQuaternion(q1).normalize());
+    n.updateMatrixWorld(true);
+  }
+  function legIK(upN, loN, footN, rUp, rLo, target, fwd) {
+    const hip = mpos(upN, v1), to = v2.subVectors(target, hip);
+    const d = clamp(to.length(), Math.abs(legA - legB) + 1e-3, legA + legB - 1e-4);
+    to.normalize();
+    const ca = clamp((legA * legA + d * d - legB * legB) / (2 * legA * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    const perp = v3.copy(fwd).addScaledVector(to, -fwd.dot(to)).normalize();
+    aim(upN, rUp, to.multiplyScalar(ca).addScaledVector(perp, sa));
+    const knee = mpos(loN, v1);
+    aim(loN, rLo, v3.subVectors(target, knee).normalize());
+    mquat(loN, q2).invert(); footN.quaternion.copy(q2);  // keep the foot flat
+  }
+  const qs = new THREE.Quaternion(), mBasis = new THREE.Matrix4(), X1 = new THREE.Vector3(1, 0, 0), XN = new THREE.Vector3(-1, 0, 0);
+  const v5 = new THREE.Vector3(), v6 = new THREE.Vector3(), v7 = new THREE.Vector3(), MAXUP = 0.2;
+  const qSw = new THREE.Quaternion(), qTw = new THREE.Quaternion(), MAXTWIST = 45 * D;    // upper arm: at most ~12° above level
+  function armAim(shN, upN, loN, rUp, rLo, u, l, mirror) {
+    const sg = mirror ? -1 : 1;
+    v1.set(sg * u[0], u[1], u[2]).normalize();
+    // past shoulder height the shoulder itself lifts and the forearm does the reaching; raising the upper arm
+    // any higher drags the oversized cardigan up with it and balloons the sleeves
+    const lift = clamp(v1.y, 0, 1);
+    if (v1.y > MAXUP) {
+      let h = Math.hypot(v1.x, v1.z);
+      if (h < 0.05) { v1.x = sg; v1.z = 0.2; h = Math.hypot(v1.x, v1.z); }
+      const k = Math.sqrt(1 - MAXUP * MAXUP) / h;
+      v1.set(v1.x * k, MAXUP, v1.z * k);
+    }
+    qs.identity();
+    if (shN) { shN.quaternion.setFromEuler(e3.set(0, -sg * lift * 6 * D, sg * lift * 16 * D)); qs.copy(shN.quaternion).invert(); }
+    const d = v1.applyQuaternion(qs).normalize();
+    const f = v2.set(sg * l[0], l[1], l[2]).normalize().applyQuaternion(qs);
+    // the elbow only ever bends one way: build the upper arm's frame so the forearm folds toward local +z,
+    // the way a T-posed arm's elbow brings the hand forward. (A plain shortest-arc rotation lets the upper arm's
+    // twist flip from one frame to the next, and lets the elbow bend backwards.)
+    const bend = v3.copy(f).addScaledVector(d, -f.dot(d));
+    const dflt = v4.set(0, 0, 1).addScaledVector(d, -d.z);       // straight arm: elbow crease faces forward
+    if (dflt.lengthSq() < 1e-4) dflt.set(0, -1, 0).addScaledVector(d, d.y);
+    bend.addScaledVector(dflt.normalize(), 0.35).normalize();   // a steady crease while the arm passes through straight
+    const xAxis = sg > 0 ? d : v5.copy(d).negate();              // the right arm's rest direction is -x
+    const yAxis = v6.crossVectors(bend, xAxis).normalize();
+    mBasis.makeBasis(xAxis, yAxis, v7.crossVectors(xAxis, yAxis));
+    upN.quaternion.setFromRotationMatrix(mBasis).multiply(q2.setFromUnitVectors(rUp, sg > 0 ? X1 : XN));
+    // but don't twist the upper arm too far from a plain swing: past ~45° the shoulder pokes through the cardigan
+    qSw.setFromUnitVectors(rUp, d);
+    qTw.copy(qSw).invert().multiply(upN.quaternion);              // a pure twist about the arm's own axis
+    if (qTw.w < 0) { qTw.x = -qTw.x; qTw.y = -qTw.y; qTw.z = -qTw.z; qTw.w = -qTw.w; }
+    const tw = 2 * Math.atan2(qTw.x * rUp.x + qTw.y * rUp.y + qTw.z * rUp.z, qTw.w);
+    if (Math.abs(tw) > MAXTWIST) upN.quaternion.copy(qSw).multiply(qTw.setFromAxisAngle(rUp, Math.sign(tw) * MAXTWIST));
+    f.applyQuaternion(q1.copy(upN.quaternion).invert());
+    loN.quaternion.setFromUnitVectors(rLo, f.normalize());
+  }
+  function hand(side, curl, pointIdx) {
+    const sg = side === 'L' ? -1 : 1, ang = [62, 80, 55];
+    for (const [n, f, k] of fingers[side]) {
+      const c = f === 'Index' && pointIdx ? curl * (1 - pointIdx) : curl * (f === 'Little' ? 1.1 : f === 'Ring' ? 1.05 : 1);
+      rot(n, 0, 0, sg * c * ang[k]);
+    }
+    thumbs[side].forEach((n, k) => rot(n, 0, -sg * curl * (k ? 30 : 22), sg * curl * 12));
+  }
+  const fl = new THREE.Vector3(), fr = new THREE.Vector3();
+  function apply(p, t) {
+    bone.hips.position.set(restHips.x + p.hx, restHips.y - p.crouch, restHips.z + p.hz);
+    rot(bone.hips, 0, p.yaw, p.roll);
+    rot(bone.spine, p.cx * 0.4, p.sy - p.yaw * 0.5, p.sz * 0.6);
+    rot(bone.chest, p.cx * 0.6, -p.yaw * 0.3, p.sz * 0.4 + p.cz);
+    rot(bone.neck, p.nx * 0.4, p.ny * 0.4, p.nz * 0.4);
+    rot(bone.head, p.nx * 0.6 + lookY * 10, p.ny * 0.6 + lookX * 20, p.nz * 0.6);
+    armAim(bone.leftShoulder, bone.leftUpperArm, bone.leftLowerArm, rest.lua, rest.lla, p.lu, p.ll, false);
+    armAim(bone.rightShoulder, bone.rightUpperArm, bone.rightLowerArm, rest.rua, rest.rla, p.ru, p.rl, true);
+    rot(bone.leftHand, 0, 0, -8); rot(bone.rightHand, 0, 0, 8);
+    hand('L', p.lc, p.lp); hand('R', p.rc, p.rp);
+    if (drag) {                                       // carried: legs kicking in the air
+      const c = t.clock;
+      rot(bone.leftUpperLeg, -15 + Math.sin(c * 9) * 28, 0, 4); rot(bone.leftLowerLeg, 35 + Math.sin(c * 9 + 1.2) * 25, 0, 0);
+      rot(bone.rightUpperLeg, -15 + Math.sin(c * 9 + PI) * 28, 0, -4); rot(bone.rightLowerLeg, 35 + Math.sin(c * 9 + PI + 1.2) * 25, 0, 0);
+      rot(bone.leftFoot, 20, 0, 0); rot(bone.rightFoot, 20, 0, 0);
+      return;
+    }
+    vrm.scene.updateMatrixWorld(true);
+    mInv.copy(vrm.scene.matrixWorld).invert(); vrm.scene.getWorldQuaternion(qInv).invert();
+    fl.set(footL0.x + p.fl[0], footL0.y + p.fl[1], footL0.z + p.fl[2]);
+    fr.set(footR0.x - p.fr[0], footR0.y + p.fr[1], footR0.z + p.fr[2]);
+    legIK(bone.leftUpperLeg, bone.leftLowerLeg, bone.leftFoot, rest.lul, rest.lll, fl, DOWN_FWD_L);
+    legIK(bone.rightUpperLeg, bone.rightLowerLeg, bone.rightFoot, rest.rul, rest.rll, fr, DOWN_FWD_R);
+  }
+  /* ---------- the face ---------- */
+  const EM = vrm.expressionManager;
+  const has = n => !!(EM && EM.getExpression(n));
+  const setE = (n, v) => { if (has(n)) EM.setValue(n, clamp(v, 0, 1)); };
+  let joyS = 0, blinkAt = 2, blinkT = 0, smile = 0, mouth = 0, surprise = 0;
+  const look = new THREE.Object3D(); scene.add(look);
+  if (vrm.lookAt) vrm.lookAt.target = look;
+  function face(dt, on, level) {
+    blinkAt -= dt;
+    if (blinkAt < 0) { blinkT = 0.16; blinkAt = 1.8 + Math.random() * 3.5; }
+    blinkT = Math.max(0, blinkT - dt);
+    joy = Math.max(0, joy - dt * 1.4);
+    smile = lerp(smile, on ? 0.55 : 0.3, 1 - Math.exp(-dt / 0.5));
+    surprise = lerp(surprise, drag ? 1 : 0, 1 - Math.exp(-dt / 0.12));
+    mouth = lerp(mouth, on && !drag ? level * 0.45 : 0, 1 - Math.exp(-dt / 0.08));
+    joyS = lerp(joyS, Math.max(joy, spin > 0 ? 1 : 0), 1 - Math.exp(-dt / 0.1));
+    const j = joyS * (1 - surprise);
+    setE('happy', j);
+    setE('relaxed', smile * (1 - j) * (1 - surprise));
+    setE('surprised', surprise * 0.85);
+    setE('aa', mouth * (1 - j));
+    setE('blink', j > 0.3 || surprise > 0.3 ? 0 : Math.sin(clamp(blinkT / 0.16, 0, 1) * PI));
+  }
+
+  /* ---------- crayons on or off: she's in colour only when the page is ---------- */
+  let gray = -1;
+  function tint() {
+    const g = +(1 - C.color).toFixed(2);
+    if (g !== gray) { gray = g; canvas.style.filter = g ? 'grayscale(' + g + ') contrast(' + (1 + g * 0.12).toFixed(2) + ')' : ''; }
+  }
+
+  /* ---------- the loop ---------- */
+  let cur = 0, prev = 0, blend = 1, chapter = -1, amp = 0.3, clock = 0, last = 0, acc = 0;
+  let pose = P();
+  const dbg = { move: -1, play: false };
+  if (/[?&]sumi-test\b/.test(location.search)) window.__sumi = dbg;
+  dbg.vrm = vrm;
+  dbg.info = () => ({ grid: !!grid, bpm: grid && Math.round(60 / grid.period), ph: +ph.toFixed(2), kick: +t.kick.toFixed(2), snare: +t.snare.toFixed(2), move: cur });
+  const t = { ph: 0, amp: 0, s1: 0, bnc: 0, clock: 0, kick: 0, snare: 0 };
+  function update(dt) {
+    const on = (C.playing || dbg.play) && !reduced;
+    clock += dt; t.clock = clock;
+    syncGrid();
+    if (on && grid) {
+      const tt = C.time + LEAD + SMOOTH;               // look ahead by the smoothing lag, so she still lands on the beat
+      ph = beatAt(tt);
+    } else ph += on ? dt / period : dt / 1.6;
+    // she dances to the pulse, not to individual hits: a pop on every beat and a bigger one on 2 and 4,
+    // evenly spaced whatever the drums are doing (a build-up of rolling kicks doesn't make her twitch)
+    // all rounded curves (no spikes), so her body never jerks and her hair doesn't whip
+    const beat = 0.5 + 0.5 * Math.cos(2 * PI * ph), back = 0.5 - 0.5 * Math.cos(PI * ph);
+    t.kick = on ? beat * beat * beat * 0.6 : 0;
+    t.snare = on ? back * back * back * back * 0.6 : 0;
+    t.ph = ph; t.s1 = Math.sin(PI * ph); t.bnc = Math.pow(beat, 1.5);
+    amp = lerp(amp, on ? 0.65 + C.level * 0.6 + C.bass * 0.25 : 0, 1 - Math.exp(-dt / 0.5));
+    t.amp = amp;
+
+    // a new move every eight beats
+    const ch = Math.floor(ph / 8);
+    if (on && ch !== chapter) {
+      chapter = ch; prev = cur; blend = 0;
+      let n; do { n = Math.floor(Math.random() * MOVES.length); } while (n === cur && MOVES.length > 1);
+      if (C.energy < 0.12 && Math.random() < 0.5) n = Math.random() < 0.5 ? 0 : 5;   // quieter songs: hips and idol
+      cur = n;
+    }
+    if (dbg.move >= 0) cur = prev = dbg.move;
+    blend = Math.min(1, blend + dt / 1.1);
+    let target = P();
+    if (drag || dbg.held) held(target, t);
+    else if (on || amp > 0.02) {
+      MOVES[cur](target, t);
+      if (blend < 1) { const a = P(); MOVES[prev](a, t); target = mix(a, target, blend * blend * (3 - 2 * blend)); }
+      if (!on) { const i = P(); idle(i, t); target = mix(i, target, clamp(amp / 0.65, 0, 1)); }
+    } else idle(target, t);
+    pose = mix(pose, target, 1 - Math.exp(-dt / (drag ? 0.08 : SMOOTH)));
+
+    // where she's looking: at your cursor
+    let lx = 0, ly = 0;
+    if (ptr) {
+      const r = wrap.getBoundingClientRect();
+      lx = clamp((ptr[0] - (r.left + r.width / 2)) / 500, -1, 1); ly = clamp((ptr[1] - (r.top + r.height * 0.2)) / 500, -1, 1);
+    }
+    lookX = lerp(lookX, lx, 1 - Math.exp(-dt / 0.3)); lookY = lerp(lookY, ly, 1 - Math.exp(-dt / 0.3));
+    look.position.set(lookX * 2.2, headY - lookY * 1.6, camera.position.z);
+
+    // the whole of her: swinging from your hand, squashing as she lands, spinning when tapped
+    dangleV += ((clamp(-vx * 0.0009, -0.5, 0.5) * (drag ? 1 : 0)) - dangle) * 60 * dt - dangleV * 6 * dt;
+    dangle += dangleV * dt;
+    squash = Math.max(0, squash - dt * 3); spin = Math.max(0, spin - dt * 1.2);
+    const sq = Math.sin(squash * PI) * 0.1, e = 1 - spin;
+    pivot.rotation.z = dangle;
+    outer.rotation.y = spin > 0 ? (e * e * (3 - 2 * e)) * PI * 2 : 0;
+    outer.position.y = Math.sin(spin * PI) * 0.18 + (drag ? 0.06 : 0);
+    outer.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+    outer.updateMatrixWorld(true);
+
+    apply(pose, t);
+    face(dt, on, C.level);
+    vrm.update(dt);
+    tint();
+  }
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (document.hidden) { last = 0; return; }
+    let dt = last ? (now - last) / 1000 : 0.016; last = now;
+    dt = clamp(dt, 0.001, 0.1);
+    // full speed while she dances or is held; half speed standing about; a few frames a second with reduced motion
+    const fps = (reduced && !drag && spin === 0) ? 12 : (C.playing || drag || spin > 0 || squash > 0) ? 60 : 30;
+    acc += dt;
+    if (acc < 1 / fps - 0.004) return;
+    const step = Math.min(acc, 0.05); acc = 0;
+    update(step);
+    renderer.render(scene, camera);
+  }
+  update(0.016); renderer.render(scene, camera);
+  root.classList.add('has-sumi');
+  requestAnimationFrame(() => wrap.classList.add('is-ready'));
+  requestAnimationFrame(loop);
+}

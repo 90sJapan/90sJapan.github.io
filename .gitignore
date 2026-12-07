@@ -10,3 +10,6 @@ music/
 .sc_token
 .soundcloud-cache/
 __pycache__/
+
+# Sumi working files (VRoid sources, scripts); the site only loads sumi/
+dancer/
