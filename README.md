@@ -1,41 +1,21 @@
 # CRMSN site
 
-Static site for CRMSN. No build step. The page *is* the picture: a 4:3 broadcast in the style of a
-90s cable weather channel's "local forecast", played off an old tape (soft, slightly colour-bled,
-black either side), retuned for music:
+Static site for CRMSN. No build step. **The sketchbook:** music you can draw on, and it draws back.
+A hand-drawn notebook (every line wobbles through SVG filters) with the player, the song lists and a
+"drawing machine" where the music draws itself in a choice of pens (`viz/` + `beats/`). Sumi, the 3D
+VRoid dancer drawn in pencil, dances to whatever's on; grab her and put her anywhere.
 
-- `index.html`: an intro (a flight through the clouds, a spinning CD, today's forecast of what's on: how
-  many tracks and playlists, how long, which song plays first; *Start Broadcast* or *Look around first*;
-  the colour scheme), then the broadcast with four channels:
-  **Now Playing**, **Latest Playlists**, **Local Radar** (the visualizer) and **Extended Outlook**
-  (every playlist at a glance). The lower band shows one line at a time and holds the buttons:
-  channel back / forward, previous, play, next, mute. Shuffle and All / This list are values you
-  click on Now Playing. The channels cycle by themselves; a touch stops that for 90 seconds.
-  Keys: `1`–`4` change channel, arrows step through them, space plays / pauses.
-- Colour schemes: Classic, Crimson, Teal (the gear on the intro, or `?theme=crimson` in the URL).
-- `tv.css`: the design. `tv.js`: intro, channels, clock, lower band, playlist tabs, outlook, scheme.
-- `script.js`: the player and visualizer, plus `tracks.json` and `discog.py` for the discography.
+- `index.html`: the cover, the pages, the drawing machine, Sumi's spot.
+- `sketch.js`: the player, the music data and the drawing machine. `sketch.css`: the notebook.
+- `sumi.js` (ES module, three.js + three-vrm from jsDelivr): Sumi (`sumi/sumi.vrm`) and her dance engine.
 
-Earlier designs are kept in `archive/`, each with a README on how to bring it back:
-the first retro weather page (`archive/2026-11-07-retro-weather/`, a full snapshot), the Winamp skin
-(`archive/2026-11-07-winamp/`) and Classic / Y2K (`archive/2026-10-25-classic-y2k/`).
+Every earlier design is kept as a complete, working copy in `versions/`; `versions/HOW-TO-OPEN.txt`
+explains how to view them on localhost. (`archive/` holds the older partial snapshots and their notes.)
 `links.html` (links plus the SoundCloud embed) is hidden for now: it is git-ignored and kept locally only.
 
-`index.html` links its CSS/JS with a `?v=…` tag; bump that number whenever you change `tv.css`, `tv.js` or
-`script.js`, otherwise visitors' browsers can keep the old copies cached for a while
+`index.html` links its CSS/JS with a `?v=…` tag; bump that number whenever you change `sketch.css`,
+`sketch.js` or `sumi.js`, otherwise visitors' browsers can keep the old copies cached for a while
 after a deploy (GitHub Pages serves everything with a 10-minute cache).
-
-## Two designs
-
-The site ships with two looks, switched by the **Y2K mode / Classic mode** button in the header:
-
-- **Classic** (`styles.css`) — dark, chrome type, soft aurora glow.
-- **Y2K** (`y2k.css`) — silver chrome, glossy bubble buttons, holographic title, perspective grid, sparkles.
-
-The visitor's choice is remembered in their browser (`localStorage`). To make Y2K the default
-instead, change `'classic'` to `'y2k'` in the fallback line of `theme.js` and flip the check in the
-small inline script at the top of `index.html`. All Y2K rules are scoped under
-`html[data-theme="y2k"]`, so editing one design never affects the other.
 
 ## Publish it on GitHub Pages (free)
 
@@ -72,6 +52,7 @@ python3 discog.py match            # pull titles from SoundCloud, match them to 
 python3 discog.py status           # see what matched / needs review
 python3 discog.py upload --push    # upload new files to the release, build viz data, commit, push
 python3 discog.py viz [--force]    # (re)build visualizer data on its own
+python3 discog.py beats [--force]  # (re)build the beat maps Sumi dances to
 ```
 
 - **Matching** is by track length (SoundCloud's duration vs the local file's), with the filename
@@ -98,13 +79,17 @@ back to what SoundCloud reported; a `bandcamp/` folder is a third list of its ow
 button has an **All / List** switch attached: next/previous and auto-advance (shuffled or not) either roam
 every playlist or stay inside the playlist of the song that's playing.
 
-### Visualizer
+Right-click a song (or press the menu key / Shift+F10 on it) for **play now / play next / add to queue**.
+Queued songs show under the player as "up next" and get a small tag in their list; next and auto-advance
+take from the queue first, then carry on in order or shuffled. The queue isn't saved between visits.
 
-The player has a visualizer (Bars & Waves / Scope / Ambience / Spikes — click the screen to cycle).
-Bars & Waves and Scope draw on the screen inside the player; Ambience and Spikes take over the whole
-page background instead. The **Pastel RGB** toggle swaps the theme palette for a slowly cycling pastel hue fade.
+### Visualizer and beat maps
+
 GitHub's release host sends no CORS headers, so a browser can't analyse the streamed audio itself;
 instead `discog.py viz` decodes each file locally (`afconvert` + numpy) and writes a small
 `viz/<file>.bin` (24 log-spaced bands + tone + level at 16 fps, ~40 KB/min) that the page syncs to
-the playback position. `upload` runs it automatically; a track with no file just shows an idle screen.
-Colours come from the theme's `--viz-*` tokens and slide along that palette with the tone of the music.
+the playback position. The drawing machine, the waveform and the colour all read it.
+
+`discog.py beats` writes `beats/<file>.json` the same way: the song's tempo, its beat grid and which beat
+starts the bar (plus rough kick / snare times, currently unused). Sumi's dance is timed from it, so she
+stays on the beat however the song is played or seeked. `upload` builds both automatically.

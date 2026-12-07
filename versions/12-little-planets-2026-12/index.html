@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CRMSN — little planets</title>
+<meta name="description" content="Official site and music for CRMSN. Every song is a little planet made of its own sound. Sumi lives on whichever one is playing, and the planet gets painted, and grows a garden, as you listen.">
+<meta name="theme-color" content="#ffe3ec">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,400..900,100;1,9..144,400..900,100&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
+} }
+</script>
+<link rel="stylesheet" href="planet.css?v=20261206a">
+</head>
+<body>
+
+<!-- the planet: the playing song's whole sound, wrapped around a little world -->
+<canvas id="gl" class="gl" aria-hidden="true"></canvas>
+
+<section class="intro" id="intro" aria-labelledby="introH">
+  <p class="intro-kicker">CRMSN</p>
+  <h1 class="intro-h" id="introH">Every song is a <em>little planet.</em></h1>
+  <p class="intro-line">Its whole sound is the landscape, spiralling from the north pole to the south. Sumi lives on whichever one is playing. Everything you hear gets painted, and things grow where the beats were.</p>
+  <button class="land" id="enterBtn" type="button">Land</button>
+  <p class="intro-note"><span id="loadNote">building the planet…</span> · sound on</p>
+</section>
+
+<header class="top">
+  <a class="mark" href="#" aria-label="CRMSN">CRMSN</a>
+  <nav class="menu" aria-label="Controls">
+    <button class="chip" id="zoomBtn" type="button" aria-pressed="false" title="Zoom out to the whole planet (Z)">whole planet</button>
+    <button class="chip" type="button" data-open="songs" aria-expanded="false" aria-controls="drawer">planets</button>
+    <button class="chip" type="button" data-open="about" aria-expanded="false" aria-controls="drawer">about</button>
+  </nav>
+</header>
+
+<p class="heard" id="heard"><b id="heardPct">0%</b> of this planet painted</p>
+<p class="tip" id="tip" aria-hidden="true">jump to <b id="tipT">0:00</b></p>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+<section class="dock" aria-labelledby="npH">
+  <h2 class="sr-only" id="npH">Now playing</h2>
+  <div class="dock-main">
+    <button class="t" id="prevBtn" type="button" aria-label="Previous song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h1.8v12H5zM16 4 8 10l8 6z"/></svg></button>
+    <button class="t t-big" id="playBtn" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4h3v12h-3zM11.5 4h3v12h-3z"/></svg></button>
+    <button class="t" id="nextBtn" type="button" aria-label="Next song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.2 4H15v12h-1.8zM4 4l8 6-8 6z"/></svg></button>
+    <div class="np-wrap">
+      <p class="np" id="npTitle" aria-live="polite">tuning…</p>
+      <p class="np-meta"><span id="npCol">—</span> · <span id="npMeta">—</span></p>
+    </div>
+    <div class="row-opt">
+      <button class="pill" id="shuffleBtn" type="button" aria-pressed="false">shuffle</button>
+      <button class="pill" id="muteBtn" type="button" aria-pressed="false">mute</button>
+    </div>
+  </div>
+  <div class="dock-seek">
+    <span class="time" id="tCur">0:00</span>
+    <div class="seek" id="seek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+      <span class="seek-fill" id="seekFill"></span>
+      <span class="seek-tip" id="seekTip" aria-hidden="true">0:00</span>
+    </div>
+    <span class="time" id="tDur">0:00</span>
+  </div>
+</section>
+
+<aside class="drawer" id="drawer" data-pane="songs" aria-hidden="true" inert>
+  <button class="x" id="closeDrawer" type="button" aria-label="Close">×</button>
+  <div class="pane pane-songs">
+    <h2 class="big" id="songsH" tabindex="-1">Planets</h2>
+    <p class="sub">Every song is one. Pick where to land.</p>
+    <div class="cols" id="cols" role="tablist" aria-label="Collections"></div>
+    <ol class="list" id="list"></ol>
+    <p class="none" id="none" hidden>The songs didn't load. Try a refresh.</p>
+  </div>
+  <div class="pane pane-about">
+    <h2 class="big" id="aboutH" tabindex="-1">About</h2>
+    <p>CRMSN makes music. Here each song is a little planet built out of its own sound. The song is split into twenty-four slices, from the deepest bass to the highest hats, and laid out as a path that spirals around the globe, beginning at the north pole and ending at the south. Bass runs along the middle of the path as a ridge and the highs spread out toward its edges, so loud passages become mountain ranges and quiet ones become plains.</p>
+    <p>Sumi stands on <em>now</em>, and the planet turns under her as the song plays. Ground you haven't heard yet is pale. What you have heard gets painted, and on every beat something grows: trees where the bass was, flowers in the middle, crystals out where the highs were. The planet remembers, so come back and your garden is still there.</p>
+    <p>Click anywhere on a planet to jump to that moment.</p>
+    <p class="stats"><span id="sSongs">—</span> planets <i>·</i> <span id="sCols">—</span> systems <i>·</i> <span id="sHours">—</span> hours</p>
+    <h3 class="keys-h">Keys</h3>
+    <dl class="keys">
+      <dt>space</dt><dd>play / pause</dd>
+      <dt>← →</dt><dd>5 seconds</dd>
+      <dt>0–9</dt><dd>jump to that tenth of the song</dd>
+      <dt>Z</dt><dd>zoom out to the whole planet, and back</dd>
+      <dt>drag</dt><dd>turn the planet</dd>
+      <dt>click</dt><dd>jump to that moment</dd>
+      <dt>scroll</dt><dd>zoom</dd>
+    </dl>
+    <ul class="links" id="links" aria-label="Elsewhere"></ul>
+    <p class="foot">© 2026 CRMSN</p>
+  </div>
+</aside>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="player.js?v=20261206b"></script>
+<script type="module" src="planet.js?v=20261206a"></script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CRMSN — the descent</title>
+<meta name="description" content="Official site and music for CRMSN. Dive in: red is the first colour the sea takes away.">
+<meta name="theme-color" content="#02060a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&family=Geist:wght@300;400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="abyss.css?v=20261206a">
+</head>
+<body>
+
+<!-- the water itself (WebGL): light, caustics, the wordmark under the surface, marine snow, the vent -->
+<canvas id="sea" class="sea" aria-hidden="true"></canvas>
+<!-- sparks, bursts and bubbles that live on top of everything -->
+<canvas id="fx" class="fx" aria-hidden="true"></canvas>
+
+<a class="skip" href="#now">Skip to the player</a>
+
+<!-- the instruments: where you are, how deep, how dark -->
+<header class="hud" aria-label="Dive readout">
+  <a class="hud-mark" href="#surface" aria-label="CRMSN, back to the surface">CRMSN</a>
+  <p class="hud-zone"><span id="hudZone">Epipelagic</span><span class="hud-sep" aria-hidden="true">/</span><span id="hudZoneNick">sunlight zone</span></p>
+</header>
+
+<nav class="gauge" aria-label="Depth">
+  <div class="gauge-rail" aria-hidden="true"><span class="gauge-fill" id="gaugeFill"></span><span class="gauge-bob" id="gaugeBob"></span></div>
+  <ol class="gauge-stops">
+    <li><a href="#surface" data-zone="0"><b>0</b><span>surface</span></a></li>
+    <li><a href="#now" data-zone="1"><b>200</b><span>now playing</span></a></li>
+    <li><a href="#catalogue" data-zone="2"><b>1 000</b><span>specimens</span></a></li>
+    <li><a href="#abyss" data-zone="3"><b>4 000</b><span>the red lamp</span></a></li>
+    <li><a href="#hadal" data-zone="4"><b>6 000</b><span>the trench</span></a></li>
+    <li><a href="#bottom" data-zone="5"><b>10 935</b><span>the bottom</span></a></li>
+  </ol>
+  <dl class="gauge-read" aria-live="off">
+    <div><dt>depth</dt><dd><span id="rDepth">0</span> m</dd></div>
+    <div><dt>pressure</dt><dd><span id="rAtm">1</span> atm</dd></div>
+    <div><dt>water</dt><dd><span id="rTemp">22.0</span> °C</dd></div>
+    <div><dt>sunlight</dt><dd><span id="rLight">100</span> %</dd></div>
+  </dl>
+</nav>
+
+<main>
+
+  <!-- ===== 0 m ===== -->
+  <section class="zone surface" id="surface" data-depth="0" data-name="Epipelagic" data-nick="sunlight zone">
+    <p class="tag tag-top">Zone 01 · Epipelagic · 0 m</p>
+    <h1 class="wordmark" id="wordmark">CRMSN</h1>
+    <p class="lede">Red is the first colour the sea takes away.<br><em>These songs are what it couldn't.</em></p>
+    <button class="descend" id="descendBtn" type="button">
+      <span class="descend-ring" aria-hidden="true"></span>
+      <span class="descend-label">Descend</span>
+      <span class="descend-sub">and press play</span>
+    </button>
+    <p class="cue" aria-hidden="true"><span class="cue-line"><i></i></span>scroll to sink</p>
+  </section>
+
+  <!-- ===== 200 m ===== -->
+  <section class="zone now" id="now" data-depth="200" data-name="Mesopelagic" data-nick="twilight zone" aria-labelledby="nowHeading">
+    <p class="tag">Zone 02 · Mesopelagic · 200 m — the light gives out here</p>
+    <h2 class="sr-only" id="nowHeading">Now playing</h2>
+
+    <div class="now-grid">
+      <div class="medusa-wrap" id="medusaWrap">
+        <canvas id="medusa" class="medusa" aria-hidden="true"></canvas>
+        <p class="medusa-note" aria-hidden="true">she pulses on the beat · touch her</p>
+      </div>
+
+      <div class="console" id="console">
+        <p class="specimen"><span>specimen</span> <b id="nowNum">—</b> <span id="nowOf">of —</span></p>
+        <p class="now-title" id="nowTitle" aria-live="polite">waiting for the water</p>
+        <p class="now-meta"><span id="nowArtist">—</span><span class="dot" aria-hidden="true">·</span><span id="nowList">—</span></p>
+        <p class="now-file" id="nowFile"></p>
+
+        <div class="chain" id="chain" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+          <canvas id="chainCanvas" aria-hidden="true"></canvas>
+          <span class="chain-tip" id="chainTip" aria-hidden="true">0:00</span>
+        </div>
+        <p class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></p>
+
+        <div class="controls">
+          <button class="ctl" id="prevBtn" type="button" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M19 5 9 12l10 7z"/></svg></button>
+          <button class="ctl ctl-play" id="playBtn" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+          <button class="ctl" id="nextBtn" type="button" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14M5 5l10 7-10 7z"/></svg></button>
+          <button class="ctl ctl-toggle" id="shuffleBtn" type="button" aria-pressed="false" aria-label="Shuffle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4c5 0 5 10 10 10h4M3 17h4c2 0 3-1.6 4-3.4M13 9.4C14 8 15 7 17 7h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
+          <button class="ctl ctl-toggle" id="muteBtn" type="button" aria-pressed="false" aria-label="Mute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+        </div>
+        <p class="keys">space play / pause · ← → five seconds · 0–9 jump through the song</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 1 000 m ===== -->
+  <section class="zone catalogue" id="catalogue" data-depth="1000" data-name="Bathypelagic" data-nick="midnight zone" aria-labelledby="catHeading">
+    <p class="tag">Zone 03 · Bathypelagic · 1 000 m — no sunlight at all</p>
+    <div class="cat-head">
+      <h2 class="big" id="catHeading">Specimens</h2>
+      <p class="cat-sub" id="catCount">collecting…</p>
+    </div>
+    <div class="shoals" id="shoals" role="tablist" aria-label="Playlists"></div>
+    <div class="jar" id="jar" role="tabpanel">
+      <ol class="tracks" id="tracks"></ol>
+      <p class="empty" id="trackEmpty" hidden>The nets came up empty. Try a refresh.</p>
+    </div>
+  </section>
+
+  <!-- ===== 4 000 m ===== -->
+  <section class="zone abyss" id="abyss" data-depth="4000" data-name="Abyssopelagic" data-nick="the abyss" aria-labelledby="abyssHeading">
+    <p class="tag">Zone 04 · Abyssopelagic · 4 000 m — 2 °C, 400 atmospheres</p>
+    <div class="lamp" id="lamp">
+      <h2 class="big" id="abyssHeading">The red lamp</h2>
+      <div class="lamp-text">
+        <p>Sunlight loses its red first. Ten metres down it's dimmer; by a hundred, it's gone. So almost nothing that lives this deep ever evolved to see red, and almost nothing makes it.</p>
+        <p>One fish does. It hangs in the black and lights the water with a <span class="hot">crimson lamp</span> no one else can see, and finds its way by it.</p>
+        <p>That's the idea. Music made by a light nobody was looking for.</p>
+      </div>
+      <dl class="haul" id="haul">
+        <div><dt>songs brought up</dt><dd id="hSongs">—</dd></div>
+        <div><dt>shoals</dt><dd id="hShoals">—</dd></div>
+        <div><dt>hours of water</dt><dd id="hHours">—</dd></div>
+      </dl>
+      <ul class="lines" id="lines" aria-label="Elsewhere"></ul>
+    </div>
+    <p class="lamp-hint" aria-hidden="true">move your light across the dark</p>
+  </section>
+
+  <!-- ===== 6 000 m → the bottom ===== -->
+  <section class="zone hadal" id="hadal" data-depth="6000" data-name="Hadal" data-nick="the trench" aria-labelledby="hadalHeading">
+    <p class="tag">Zone 05 · Hadal · 6 000 m and falling</p>
+    <div class="floor-copy">
+      <h2 class="big" id="hadalHeading">10 935 m</h2>
+      <p>The bottom of the deepest trench on Earth. Further down than Everest is up. You made it.</p>
+      <button class="ascend" id="ascendBtn" type="button">Surface <span aria-hidden="true">↑</span></button>
+    </div>
+    <div class="floor" aria-hidden="true">
+      <button class="vent" id="vent" type="button" tabindex="-1" aria-hidden="true"></button>
+      <svg class="seabed" viewBox="0 0 1600 260" preserveAspectRatio="none">
+        <path d="M0 160 C120 140 180 175 300 150 S470 110 560 150 S690 210 760 200 C800 120 812 70 800 40 L840 40 C830 80 850 130 880 196 S1010 170 1100 182 S1270 120 1380 150 S1520 176 1600 150 L1600 260 L0 260Z"/>
+      </svg>
+    </div>
+    <footer class="foot" id="bottom">© 2026 CRMSN · sound from the deep</footer>
+  </section>
+
+</main>
+
+<!-- the tether: the player, wherever you are -->
+<div class="tether" id="tether" role="region" aria-label="Player">
+  <button class="t-btn t-play" id="tPlay" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+  <button class="t-btn" id="tNext" type="button" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14M5 5l10 7-10 7z"/></svg></button>
+  <a class="t-title" href="#now"><span id="tTitle">nothing playing</span></a>
+  <span class="t-time" id="tTime">0:00</span>
+  <span class="t-bar" aria-hidden="true"><i id="tFill"></i></span>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="abyss.js?v=20261206a"></script>
+</body>
+</html>

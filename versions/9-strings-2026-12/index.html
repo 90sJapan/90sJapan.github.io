@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CRMSN — strings</title>
+<meta name="description" content="Official site and music for CRMSN. Twenty-four strings: the music plays them from inside, you play them from outside.">
+<meta name="theme-color" content="#9e1029">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@500;700;800&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="strings.css?v=20261206a">
+</head>
+<body>
+
+<a class="skip" href="#listen">Skip to the player</a>
+
+<!-- the strings: stretched across the whole wall, behind everything -->
+<canvas id="harp" class="harp" aria-hidden="true"></canvas>
+
+<header class="top">
+  <a class="mark" href="#wall">CRMSN</a>
+  <nav class="nav" aria-label="Sections">
+    <a href="#listen">Listen</a>
+    <a href="#songs">Songs</a>
+    <a href="#about">About</a>
+  </nav>
+  <button class="sound" id="soundBtn" type="button" aria-pressed="true"><span class="sound-dot" aria-hidden="true"></span><span id="soundLbl">strings: on</span></button>
+</header>
+
+<main>
+  <section class="wall" id="wall">
+    <h1 class="title" aria-label="CRMSN"><span>C</span><span>R</span><span>M</span><span>S</span><span>N</span></h1>
+    <div class="wall-copy">
+      <p class="lede">Twenty-four strings, one for every slice of the sound, from the lowest bass to the highest hats.
+        <strong>The music plays them from inside. You play them from outside.</strong></p>
+      <ul class="how">
+        <li><b>Sweep</b> across them to strum</li>
+        <li><b>Grab</b> one, stretch it, let go</li>
+        <li><b>Type</b> A S D F G H J K L to pluck</li>
+      </ul>
+      <button class="go" id="goBtn" type="button"><span class="go-ring" aria-hidden="true"></span>Play the music</button>
+    </div>
+  </section>
+
+  <section class="listen" id="listen" aria-labelledby="listenH">
+    <h2 class="sr-only" id="listenH">Now playing</h2>
+    <p class="kicker" id="npCol">—</p>
+    <p class="np" id="npTitle" aria-live="polite">tuning…</p>
+    <p class="np-meta"><span id="npArtist">—</span> · <span id="npPos">—</span> · <span id="npFile" class="mono"></span></p>
+
+    <div class="seek" id="seek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+      <canvas id="seekCanvas" aria-hidden="true"></canvas>
+      <span class="seek-tip" id="seekTip" aria-hidden="true">0:00</span>
+    </div>
+    <p class="times mono"><span id="tCur">0:00</span><span id="tDur">0:00</span></p>
+
+    <div class="transport">
+      <button class="t" id="prevBtn" type="button" aria-label="Previous song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h1.8v12H5zM16 4 8 10l8 6z"/></svg></button>
+      <button class="t t-big" id="playBtn" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4h3v12h-3zM11.5 4h3v12h-3z"/></svg></button>
+      <button class="t" id="nextBtn" type="button" aria-label="Next song"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.2 4H15v12h-1.8zM4 4l8 6-8 6z"/></svg></button>
+      <button class="pill" id="shuffleBtn" type="button" aria-pressed="false">shuffle</button>
+      <button class="pill" id="muteBtn" type="button" aria-pressed="false">mute music</button>
+    </div>
+    <p class="keys mono">space play / pause · ← → 5 s · 0–9 jump · the seek bar is a string too: pluck it</p>
+  </section>
+
+  <section class="songs" id="songs" aria-labelledby="songsH">
+    <h2 class="big" id="songsH">Songs</h2>
+    <div class="cols" id="cols" role="tablist" aria-label="Collections"></div>
+    <ol class="list" id="list"></ol>
+    <p class="none" id="none" hidden>The songs didn't load. Try a refresh.</p>
+  </section>
+
+  <section class="about" id="about" aria-labelledby="aboutH">
+    <h2 class="big" id="aboutH">About</h2>
+    <p class="about-text">CRMSN makes music. This page hangs it on strings: every song is split into twenty-four bands, and each band shakes one string, so you can watch the bass move the bottom and the hats flicker across the top. Pluck along; the strings are tuned so that whatever you play fits.</p>
+    <p class="stats"><span id="sSongs">—</span> songs <i>/</i> <span id="sCols">—</span> collections <i>/</i> <span id="sHours">—</span> hours</p>
+    <ul class="links" id="links" aria-label="Elsewhere"></ul>
+    <footer class="foot mono">© 2026 CRMSN</footer>
+  </section>
+</main>
+
+<div class="dock" id="dock" role="region" aria-label="Player">
+  <button class="dock-play" id="dockPlay" type="button" aria-label="Play"><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4h3v12h-3zM11.5 4h3v12h-3z"/></svg></button>
+  <a class="dock-title" href="#listen" id="dockTitle">—</a>
+  <span class="dock-time mono" id="dockTime">0:00</span>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="strings.js?v=20261206a"></script>
+</body>
+</html>

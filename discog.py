@@ -5,6 +5,7 @@ discog.py — build and publish the discography for the site.
   python3 discog.py match [--token TOKEN]   scan music/, pull titles from SoundCloud, update tracks.json
   python3 discog.py upload [--push]         upload new files to the GitHub Release, fill in URLs
   python3 discog.py viz [--force]           precompute visualizer data (viz/*.bin) for the site's player
+  python3 discog.py beats [--force]         precompute tempo, beat grid, kicks and snares (beats/*.json) for the dancer
   python3 discog.py status                  show what's matched / unmatched / uploaded
 
 Folder layout (music/ is git-ignored, files never enter the repo):
@@ -36,6 +37,7 @@ MUSIC = ROOT / "music"
 TRACKS = ROOT / "tracks.json"
 CACHE = ROOT / ".soundcloud-cache"     # raw API responses, git-ignored
 VIZ = ROOT / "viz"                      # precomputed spectrum data the site's visualizer reads (committed)
+BEATS = ROOT / "beats"                  # precomputed beat grid + drum hits the dancer syncs to (committed)
 AUDIO_EXT = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".aif", ".aiff"}
 TOLERANCE = 1.5  # seconds
 
@@ -327,8 +329,9 @@ def cmd_upload(args):
     ready = sum(1 for t in data["tracks"] if t.get("url") and not t.get("duplicate_of"))
     print(f"\nuploaded {n_up} new file(s); {ready} track(s) have URLs")
     build_viz(data)
+    build_beats(data)
     if args.push:
-        subprocess.run(["git", "add", "tracks.json", "viz"], check=True)
+        subprocess.run(["git", "add", "tracks.json", "viz", "beats"], check=True)
         if subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode == 0:
             print("nothing new to commit")
         else:
@@ -404,6 +407,140 @@ def build_viz(data, force=False):
 
 def cmd_viz(args): build_viz(load_tracks(), force=args.force)
 
+# ---------------------------------------------------------------- beats, for the dancer
+# The live page only sees the spectrum at 16 fps, which is too coarse to dance on. So the beat is worked out
+# here, once per song, from the full-resolution audio:
+#   beats/<file>.json = {"v": 1, "bpm": 92.4, "bar": k,          beat k (and every 4th after it) is a downbeat
+#                        "beats": [ms, ...],                     the beat grid
+#                        "kick":  [[ms, strength 1-100], ...],   low-end hits
+#                        "snare": [[ms, strength 1-100], ...]}   snares / claps: a mid body plus a noisy top
+BEAT_SR, BEAT_HOP, BEAT_N = 22050, 256, 1024
+
+def beats_path(t): return BEATS / (t["file"] + ".json")
+
+def pcm_mono(path, sr):
+    import numpy as np, wave
+    fd, tmp = tempfile.mkstemp(suffix=".wav"); os.close(fd)
+    try:
+        subprocess.run(["afconvert", "-f", "WAVE", "-d", f"LEI16@{sr}", "-c", "1", "--mix", str(path), tmp],
+                       check=True, capture_output=True)
+        with wave.open(tmp) as w: return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768
+    finally:
+        os.unlink(tmp)
+
+def analyze_beats(path):
+    import numpy as np
+    sr, hop, n = BEAT_SR, BEAT_HOP, BEAT_N
+    fps = sr / hop
+    pcm = np.concatenate([np.zeros(n // 2, np.float32), pcm_mono(path, sr), np.zeros(n, np.float32)])
+    nfr = 1 + (len(pcm) - n) // hop                     # frame i is centred on i * hop
+    win = np.hanning(n).astype(np.float32)
+    freqs = np.fft.rfftfreq(n, 1 / sr)
+    S = np.empty((nfr, len(freqs)), np.float32)
+    for c in range(0, nfr, 2048):
+        idx = (np.arange(c, min(nfr, c + 2048)) * hop)[:, None] + np.arange(n)[None, :]
+        S[c:c + 2048] = np.log1p(100 * np.abs(np.fft.rfft(pcm[idx] * win, axis=1)))
+
+    def flux(lo, hi):                                   # how much louder this band just got
+        b = (freqs >= lo) & (freqs < hi)
+        d = np.diff(S[:, b], axis=0, prepend=S[:1, b])
+        return np.maximum(d, 0).mean(axis=1)
+    def smooth(x, k):
+        return np.convolve(x, np.hanning(k) / np.hanning(k).sum(), mode="same")
+    def local_norm(x, secs=1.0):                        # subtract the running average, scale to the loud end
+        x = x - smooth(x, int(secs * fps) | 1)
+        x = np.maximum(x, 0)
+        return x / (np.percentile(x, 99) + 1e-9)
+
+    full = local_norm(flux(30, 11000))
+    kick = local_norm(flux(35, 130))
+    snare = local_norm(np.sqrt(flux(180, 1000) * flux(1800, 8000)))   # needs both a body and a noisy top
+
+    # tempo: autocorrelate the onsets, with a gentle preference for ~115 bpm
+    drums = kick + snare + 0.4 * full
+    o = drums - drums.mean()
+    ac = np.fft.irfft(np.abs(np.fft.rfft(o, 2 * len(o))) ** 2)[:len(o)]
+    lags = np.arange(int(fps * 60 / 185), int(fps * 60 / 68) + 1)
+    bpms = 60 * fps / lags
+    w = np.exp(-0.5 * (np.log2(bpms / 115) / 0.9) ** 2)
+    sc = ac[lags] * w
+    i = int(np.argmax(sc))
+    if 0 < i < len(sc) - 1:                             # parabolic peak for a sub-frame period
+        a, b, c = sc[i - 1], sc[i], sc[i + 1]
+        i = i + 0.5 * (a - c) / (a - 2 * b + c + 1e-12)
+    period = float(lags[0] + i)                         # frames per beat
+
+    # beat grid: dynamic programming (Ellis 2007) — land on strong onsets, keep a steady stride
+    local = smooth(drums, 3) / (drums.std() + 1e-9)
+    prange = np.arange(-int(round(2 * period)), -int(round(period / 2)) + 1)
+    txwt = -300 * np.log(-prange / period) ** 2
+    score = local.copy(); back = np.full(nfr, -1)
+    for t in range(nfr):
+        lo = t + prange; ok = lo >= 0
+        if not ok.any(): continue
+        cand = score[lo[ok]] + txwt[ok]; j = int(np.argmax(cand))
+        score[t] = local[t] + cand[j]; back[t] = lo[ok][j]
+    tail = max(0, nfr - int(period * 1.5))
+    t = tail + int(np.argmax(score[tail:]))
+    beats = []
+    while t >= 0: beats.append(t); t = back[t]
+    beats = np.array(beats[::-1], float)
+
+    # drum hits: local peaks well above their surroundings, at least 90 ms apart
+    def hits(e, floor):
+        r = max(1, int(0.06 * fps)); gap = int(0.12 * fps)
+        out, last = [], -gap
+        for t in range(r, len(e) - r):
+            v = e[t]
+            if v < floor or v < e[t - r:t + r + 1].max(): continue
+            if t - last < gap: continue
+            out.append((t, min(1.0, float(v)))); last = t
+        return out
+    kicks, snares = hits(kick, 0.45), hits(snare, 0.4)
+
+    # the grid can lock onto the off-beat (hats); keep whichever of grid / half-shifted grid has more low end on it
+    def fit(bt):
+        fr = np.round(bt).astype(int); fr = fr[(fr > 2) & (fr < nfr - 3)]
+        return np.mean([kick[f - 2:f + 3].max() for f in fr]) if len(fr) else 0
+    if len(beats) > 2:
+        mid = (beats[:-1] + beats[1:]) / 2
+        if fit(mid) > fit(beats) * 1.15:
+            beats = np.concatenate([[mid[0] - period] if mid[0] - period >= 0 else [], mid, [mid[-1] + period]])
+
+    # downbeat: the beat slot (of four) where kicks land hardest and snares least
+    def near(hs, bt):
+        return sum(s for t, s in hs if abs(t - bt) < 0.07 * fps)
+    slot = np.zeros(4)
+    for k, bt in enumerate(beats):
+        slot[k % 4] += near(kicks, bt) - 0.7 * near(snares, bt)
+    bar = int(np.argmax(slot))
+
+    ms = lambda f: int(round(f * hop / sr * 1000))
+    return {"v": 1, "bpm": round(60 * fps / period, 1), "bar": bar, "beats": [ms(b) for b in beats],
+            "kick": [[ms(t), max(1, round(s * 100))] for t, s in kicks],
+            "snare": [[ms(t), max(1, round(s * 100))] for t, s in snares]}
+
+def build_beats(data, force=False):
+    BEATS.mkdir(exist_ok=True)
+    todo = [t for t in data["tracks"] if "source" in t and not t.get("duplicate_of")]
+    done = 0
+    for t in todo:
+        out = beats_path(t)
+        if out.exists() and not force: continue
+        src = MUSIC / t["source"]
+        if not src.exists(): print(f"  ! missing on disk: {t['source']}"); continue
+        try:
+            b = analyze_beats(src)
+        except subprocess.CalledProcessError as e:
+            print(f"  ! afconvert failed for {t['source']}: {e.stderr.decode(errors='ignore').strip()[:200]}"); continue
+        out.write_text(json.dumps(b, separators=(",", ":")))
+        print(f"  {b['bpm']:6.1f} bpm  {len(b['beats']):4d} beats  {len(b['kick']):4d} kicks  {len(b['snare']):4d} snares  {t['source']}")
+        done += 1
+    have = sum(beats_path(t).exists() for t in todo)
+    print(f"beat data: {done} built, {have}/{len(todo)} tracks covered")
+
+def cmd_beats(args): build_beats(load_tracks(), force=args.force)
+
 # ---------------------------------------------------------------- status
 def cmd_status(args):
     data = load_tracks()
@@ -420,7 +557,8 @@ if __name__ == "__main__":
     m = sub.add_parser("match"); m.add_argument("--token")
     u = sub.add_parser("upload"); u.add_argument("--push", action="store_true")
     v = sub.add_parser("viz"); v.add_argument("--force", action="store_true", help="rebuild files that already exist")
+    b = sub.add_parser("beats"); b.add_argument("--force", action="store_true", help="rebuild files that already exist")
     sub.add_parser("status")
     a = ap.parse_args()
     os.chdir(ROOT)
-    {"match": cmd_match, "upload": cmd_upload, "viz": cmd_viz, "status": cmd_status}[a.cmd](a)
+    {"match": cmd_match, "upload": cmd_upload, "viz": cmd_viz, "beats": cmd_beats, "status": cmd_status}[a.cmd](a)

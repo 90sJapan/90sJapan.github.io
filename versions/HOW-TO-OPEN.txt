@@ -1,0 +1,74 @@
+CRMSN website: every version of the site
+========================================
+
+Each folder in here is a complete, working copy of one design, with the song list it shipped
+with. They all play the real songs (streamed from the GitHub release), so you need an internet
+connection. The current site is not in here: it's the repo's main folder (the one above this).
+
+  1-classic-y2k-2026-10           the first site: dark Classic look, with a "Y2K mode" button
+  2-winamp-2026-10                the whole site skinned as a classic Winamp player
+  3-retro-weather-2026-11         first retro weather-channel page: orange/blue header, crawl bar
+  4-local-forecast-tv-2026-11     the 90s "Local Music Forecast" TV broadcast (intro, 4 channels)
+  5-sketchbook-forecast-2026-12   hand-drawn sketchbook, still weather-themed, with 3D Sumi dancing
+  6-sketchbook-2026-12            the sketchbook without the weather: "music you can draw on", Sumi dancing
+  7-descent-2026-12               "the descent": a dive to the bottom of the ocean, lit only by crimson
+  8-magnetic-2026-12              "magnetic": a drop of crimson ferrofluid on a white page; your cursor is the magnet
+  9-strings-2026-12               "strings": 24 strings on a crimson wall; the music shakes them, you strum them
+  10-warp-2026-12                 "warp": a live fractal tunnel the song folds; Sumi rides it, and you can lead her by the hand
+  11-warp-fast-2026-12            the same warp, optimized (lighter effects, smarter auto-quality)
+  12-little-planets-2026-12       "little planets": every song is a planet made of its sound; Sumi stands on now
+
+
+How to open them
+----------------
+
+Browsers won't run these pages by double-clicking index.html (the music data can't load from
+file://), so start a tiny local web server from the repo's main folder, then open a link.
+
+1. Open Terminal and run:
+
+     cd ~/Documents/repos/crmsn-website
+     python3 -m http.server 8765
+
+   Leave that window open while you browse (Ctrl+C stops it).
+   If it says the address is already in use, the server is already running: skip to step 2.
+
+2. Open any of these in Chrome:
+
+     http://localhost:8765/                                   current site
+     http://localhost:8765/versions/                          this list, as clickable links
+     http://localhost:8765/versions/1-classic-y2k-2026-10/
+     http://localhost:8765/versions/2-winamp-2026-10/
+     http://localhost:8765/versions/3-retro-weather-2026-11/
+     http://localhost:8765/versions/4-local-forecast-tv-2026-11/
+     http://localhost:8765/versions/5-sketchbook-forecast-2026-12/
+     http://localhost:8765/versions/6-sketchbook-2026-12/
+     http://localhost:8765/versions/7-descent-2026-12/
+     http://localhost:8765/versions/8-magnetic-2026-12/
+     http://localhost:8765/versions/9-strings-2026-12/
+     http://localhost:8765/versions/10-warp-2026-12/
+     http://localhost:8765/versions/11-warp-fast-2026-12/
+     http://localhost:8765/versions/12-little-planets-2026-12/
+
+   Or from Terminal (with the server running in another window):
+
+     open http://localhost:8765/versions/
+
+Or with Claude
+--------------
+
+In Claude Code, inside the crmsn-website folder, just ask:
+
+     "start the localhost server and open version 4"
+
+(the server command above is all it needs to run).
+
+
+Good to know
+------------
+
+- Press play with a real click: browsers block music that starts by itself.
+- Versions 5 and 6 download Sumi (about 12 MB) after the page loads; she fades in
+  a few seconds later.
+- The visualizer data (viz/), beat maps (beats/) and Sumi's model (sumi/) are shared with the main
+  folder through links instead of being copied nine times, so keep this folder inside the repo.
