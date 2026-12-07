@@ -873,47 +873,78 @@
     const all = tracks.map((_, i) => i);
     return scope === 'list' && current >= 0 ? all.filter(i => groupOf(i) === groupOf(current)) : all;
   }
+  // shuffle is planned ahead, so "up next" shows what will really play
+  let plan = [];
+  function fillPlan(c, want) {
+    plan = plan.filter(i => i !== current && c.includes(i));
+    while (plan.length < want) {
+      let open = c.filter(i => i !== current && !played.has(i) && !plan.includes(i));
+      if (!open.length) open = c.filter(i => i !== current && !plan.includes(i));   // next time round
+      if (!open.length) break;
+      plan.push(open[Math.floor(Math.random() * open.length)]);
+    }
+  }
+  const bookOrder = c => books.flatMap(g => g.items).filter(i => c.includes(i));   // the order on the desk, not file order
+  // what plays after this song: the picked queue first, then the book order or the shuffle plan
+  function upcoming(max) {
+    const out = queue.slice(0, max), c = pool();
+    if (current < 0 || !c.length || out.length >= max) return out;
+    const room = max - out.length;
+    if (shuffle) { fillPlan(c, Math.min(room, c.length - 1)); return out.concat(plan.slice(0, room)); }
+    const order = bookOrder(c), pos = order.indexOf(current);
+    for (let k = 1; k < order.length && out.length < max; k++) out.push(order[(pos + k) % order.length]);
+    return out;
+  }
   function step(dir) {
     if (dir > 0 && queue.length) return load(queue.shift(), true);
     const c = pool(); if (!c.length) return;
     if (shuffle) {
       if (dir < 0 && history.length) return load(history.pop(), true, true);
-      let open = c.filter(i => i !== current && !played.has(i));
-      if (!open.length) { played.clear(); open = c.filter(i => i !== current); }
-      if (!open.length) open = c;
-      return load(open[Math.floor(Math.random() * open.length)], true);
+      if (c.every(i => played.has(i))) { played.clear(); played.add(current); }   // been round them all
+      fillPlan(c, 1);
+      return load(plan.length ? plan.shift() : c[0], true);
     }
-    // in book order (the order on the desk), not file order
-    const order = books.flatMap(g => g.items).filter(i => c.includes(i)), pos = order.indexOf(current);
+    const order = bookOrder(c), pos = order.indexOf(current);
     load(order[(pos + dir + order.length) % order.length], true);
   }
   function setShuffle(on) {
-    shuffle = on; played.clear(); history.length = 0; if (current >= 0) played.add(current);
+    shuffle = on; played.clear(); history.length = 0; plan = []; if (current >= 0) played.add(current);
     shuffleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    showQueue();
   }
   function setScope(v) {
-    scope = v; played.clear(); history.length = 0; if (current >= 0) played.add(current);
+    scope = v; played.clear(); history.length = 0; plan = []; if (current >= 0) played.add(current);
     scopeSwitch.setAttribute('aria-checked', v === 'list' ? 'true' : 'false');
     store.set('crmsn-scope', v);
+    showQueue();
   }
   /* ---------- the queue: songs you've picked to play next, ahead of the book order or shuffle ---------- */
-  const queue = [], queueEl = $('queue'), queueList = $('queueList');
+  const queue = [], queueEl = $('queue'), queueList = $('queueList'), queueClear = $('queueClear');
   function enqueue(i, front) {
     if (front) queue.unshift(i); else queue.push(i);
     showQueue();
   }
   function showQueue() {
-    queueEl.hidden = !queue.length;
+    const next = upcoming(20);
+    queueEl.hidden = !next.length;
+    queueClear.hidden = !queue.length;
     queueList.innerHTML = '';
-    queue.forEach((i, n) => {
-      const li = document.createElement('li');
-      li.innerHTML = '<button type="button" class="queue-play"></button><button type="button" class="queue-x" aria-label="Remove from queue">×</button>';
+    next.forEach((i, n) => {
+      const picked = n < queue.length, li = document.createElement('li');
+      if (!picked) li.className = 'queue-auto';
+      li.innerHTML = '<button type="button" class="queue-play"></button>' + (picked ? '<button type="button" class="queue-x">×</button>' : '');
       const play = li.firstChild, t = tracks[i];
       play.textContent = t.title;
       play.title = (t.artist ? t.artist + ' · ' : '') + 'play it now';
-      play.addEventListener('click', () => { queue.splice(n, 1); load(i, true); });
-      li.lastChild.setAttribute('aria-label', 'Remove ' + t.title + ' from the queue');
-      li.lastChild.addEventListener('click', () => { queue.splice(n, 1); showQueue(); });
+      play.addEventListener('click', () => {
+        if (picked) queue.splice(n, 1);
+        else if (shuffle) plan = plan.slice(plan.indexOf(i) + 1);   // skip ahead to it
+        load(i, true);
+      });
+      if (picked) {
+        li.lastChild.setAttribute('aria-label', 'Remove ' + t.title + ' from the queue');
+        li.lastChild.addEventListener('click', () => { queue.splice(n, 1); showQueue(); });
+      }
       queueList.appendChild(li);
     });
     // a little "next" / "+2" note beside each queued song in the sketchbooks
@@ -922,7 +953,7 @@
       if (n < 0) delete b.dataset.q; else b.dataset.q = n === 0 ? 'next' : '+' + (n + 1);
     });
   }
-  $('queueClear').addEventListener('click', () => { queue.length = 0; showQueue(); });
+  queueClear.addEventListener('click', () => { queue.length = 0; showQueue(); });
 
   const menu = (function () {
     const el = $('ctxMenu'), items = [...el.querySelectorAll('[role="menuitem"]')];
