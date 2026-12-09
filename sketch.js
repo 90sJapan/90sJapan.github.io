@@ -15,6 +15,11 @@
   let raf = 0, last = 0;                            // the one animation loop (bottom of the file)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  // "hold still": a switch on the page that stops everything moving (and Sumi) to save the phone's battery
+  // and keep it from lagging. the music, the seek bars and the controls carry on as normal.
+  let still = store.get('crmsn-still') === '1';
+  const calm = () => reduced || still;
+  root.classList.toggle('still', still);
 
   /* ---------- the hand: seeded jitter, so a line wobbles the same way until the next "frame" of the drawing ---------- */
   let seed = 1;
@@ -26,7 +31,7 @@
   }
   const jit = r => (rnd() - 0.5) * 2 * r;
   let tick = 0;                                     // the drawing "boils" at ~7 fps, like hand-drawn animation
-  if (!reduced) setInterval(() => { tick++; root.dataset.boil = String(tick % 3); }, 140);
+  if (!reduced) setInterval(() => { if (still) return; tick++; root.dataset.boil = String(tick % 3); }, 140);
 
   // a pencil line: two quick passes that never quite agree
   function sline(c, x1, y1, x2, y2, r) {
@@ -72,6 +77,15 @@
     $('crayonBtn').setAttribute('aria-label', 'Colour: ' + { auto: 'follows the music', on: 'always on', off: 'pencil only' }[crayonMode]);
     kick();
   }
+  function syncStill() {
+    root.classList.toggle('still', still);
+    if (still) root.dataset.boil = '0';
+    $('stillName').textContent = still ? 'paused' : 'on';
+    $('stillBtn').setAttribute('aria-pressed', still ? 'true' : 'false');
+    $('stillBtn').setAttribute('aria-label', 'Animation and Sumi: ' + (still ? 'paused' : 'moving'));
+    kick();
+  }
+  $('stillBtn').addEventListener('click', () => { still = !still; store.set('crmsn-still', still ? '1' : '0'); syncStill(); });
   $('crayonBtn').addEventListener('click', () => {
     crayonMode = CRAYON_MODES[(CRAYON_MODES.indexOf(crayonMode) + 1) % 3];
     store.set('crmsn-crayons', crayonMode); syncColor();
@@ -205,7 +219,7 @@
   function onBeat(strength) {
     flash = 1; boltFrom = Math.floor(Math.random() * 6); girl.beat(); beatHooks.forEach(f => f(strength));
     const now = performance.now();
-    if (reduced || now - lastSplash < 1000) return;
+    if (calm() || now - lastSplash < 1000) return;
     lastSplash = now;
     // a watercolour bloom somewhere on the page: several thin, ragged washes stacked up
     const L = layers.splash, x = Math.random() * L.W, y = Math.random() * L.H;
@@ -243,7 +257,7 @@
   const trail = [];
   let trailDirty = false;
   if (!reduced) addEventListener('pointermove', e => {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || still) return;
     trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });
     if (trail.length > 80) trail.shift();
     kick();
@@ -329,8 +343,8 @@
       if (e.pointerId !== id) return;
       id = null;
       if (live) { live = false; return on.end(); }
-      const still = Math.abs(e.clientX - x0) < 10 && Math.abs(e.clientY - y0) < 10;
-      if (still && performance.now() - t0 < 450) { on.move(frac(e)); on.end(); }   // a tap: jump there
+      const tap = Math.abs(e.clientX - x0) < 10 && Math.abs(e.clientY - y0) < 10;
+      if (tap && performance.now() - t0 < 450) { on.move(frac(e)); on.end(); }   // a tap: jump there
     });
     el.addEventListener('pointercancel', e => {
       if (e.pointerId !== id) return;
@@ -598,7 +612,7 @@
     new IntersectionObserver(es => { inView = es[0].isIntersecting; kick(); }).observe(el);
     return {
       frame(dt) {
-        if (!inView || reduced) return;
+        if (!inView || calm()) return;
         const on = playing(), amp = on ? 12 + level * 55 : 4, sp = on ? 5 + energy * 7 : 1.4;
         ph += dt * sp;
         const s = Math.sin(ph), c = Math.cos(ph * 2);
@@ -699,7 +713,7 @@
     const away = () => !root.classList.contains('no-sumi');   // she only stands in when the 3D Sumi (sumi.js) can't
     function frame(dt) {
       if (away()) return;
-      if (reduced && !drag) dt = 0;
+      if (calm() && !drag) dt = 0;
       const on = playing(), held = !!drag;
       amp = lerp(amp, held ? 0.4 : on ? 0.6 + level * 0.9 + bass * 0.3 : 0.18, 1 - Math.exp(-dt / 0.4));
       ph += dt * (on ? 3.8 + energy * 3 : 1.3);
@@ -777,7 +791,7 @@
       set(E['shoe' + k], 'cx', f1(fx + (sign > 0 ? -2 : 2))); set(E['shoe' + k], 'cy', f1(fy + 3));
     }
     frame(0.016);
-    return { frame, beat, busy: () => !away() && (!reduced || !!drag || squash > 0 || spin > 0) };
+    return { frame, beat, busy: () => !away() && (!calm() || !!drag || squash > 0 || spin > 0) };
   })();
 
   /* ---------- the player ---------- */
@@ -1162,13 +1176,16 @@
   function frame(now) {
     raf = 0;
     const dt = last ? clamp((now - last) / 1000, 0.001, 0.05) : 0.016; last = now;
-    listen(dt, now); tickBeat(dt);
+    if (!still) { listen(dt, now); tickBeat(dt); }
     const ca = colorAmt; colorAmt += (colorTarget - colorAmt) * (1 - Math.exp(-dt / 0.7));
     if (Math.abs(colorAmt - colorTarget) < 0.002) colorAmt = colorTarget;
     if (ca !== colorAmt && !playing()) wave.draw();
     flash = Math.max(0, flash - dt * 3.5);
-    machine.frame(dt); dancer.frame(dt); girl.frame(dt); drawTrail(now); fadeSplash(dt);
-    const busy = playing() || energy > 0.003 || trail.length || trailDirty || colorAmt !== colorTarget || flash > 0 ||
+    if (!still) { machine.frame(dt); dancer.frame(dt); }
+    girl.frame(dt); drawTrail(now); fadeSplash(dt);
+    // holding still, the loop only runs to finish a colour fade or while someone drags the girl about
+    const busy = still ? colorAmt !== colorTarget || trail.length || trailDirty || girl.busy() :
+      playing() || energy > 0.003 || trail.length || trailDirty || colorAmt !== colorTarget || flash > 0 ||
       (!reduced && (machine.visible() && machine.animates())) || (!reduced && dancerVisible()) || girl.busy();
     if (busy && !document.hidden) raf = requestAnimationFrame(frame); else last = 0;
   }
@@ -1200,11 +1217,11 @@
     get bass() { return bass; }, get tone() { return tone; }, get color() { return colorAmt; },
     get file() { return audio.dataset.file || ''; }, get time() { return audio.currentTime; },
     beatAt, get bpm() { return grid ? grid.bpm : 0; },
-    bands: cur, reduced, store, stamp, onBeat: f => beatHooks.push(f)
+    bands: cur, reduced, get still() { return still; }, store, stamp, onBeat: f => beatHooks.push(f)
   };
 
   // if sumi.js never even starts (its libraries didn't load), bring the 2D girl back
   setTimeout(() => { if (!root.classList.contains('sumi-alive')) { root.classList.add('no-sumi'); kick(); } }, 12000);
 
-  syncColor(); kick();
+  syncStill(); syncColor(); kick();
 })();

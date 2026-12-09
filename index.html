@@ -16,7 +16,7 @@
   "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
 } }
 </script>
-<link rel="stylesheet" href="sketch.css?v=20261209a">
+<link rel="stylesheet" href="sketch.css?v=20261209b">
 </head>
 <body>
 
@@ -161,6 +161,10 @@
             <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 32 L 26 8 L 33 13 L 15 37 Z M8 32 L 6 38 L 15 37 M26 8 L 29 4 L 36 9 L 33 13"/></svg>
             colour: <span id="crayonName">auto</span>
           </button>
+          <button class="crayon-btn still-btn" id="stillBtn" type="button" aria-pressed="false" title="Pause the moving drawings and Sumi (smoother on phones; the music keeps playing)">
+            <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M13 8 C 12 16, 13 24, 13 32 M27 8 C 26 16, 27 24, 27 32"/></svg>
+            motion: <span id="stillName">on</span>
+          </button>
           <button class="flipper" id="scopeSwitch" type="button" role="switch" aria-checked="false" title="Play across every sketchbook, or stay in this one">
             plays from: <span class="opt opt-all">every book</span><span class="slash">/</span><span class="opt opt-list">this book</span>
           </button>
@@ -290,7 +294,7 @@
   </div>
 </div>
 
-<script src="sketch.js?v=20261209a"></script>
-<script type="module" src="sumi.js?v=20261206r"></script>
+<script src="sketch.js?v=20261209b"></script>
+<script type="module" src="sumi.js?v=20261209b"></script>
 </body>
 </html>
