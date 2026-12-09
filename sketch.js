@@ -216,7 +216,7 @@
   const beatHooks = [];
   let splashDirty = false, flash = 0, boltFrom = 0, lastSplash = 0;
   function onBeat(strength) {
-    flash = 1; boltFrom = Math.floor(Math.random() * 6); girl.beat(); beatHooks.forEach(f => f(strength));
+    flash = 1; boltFrom = Math.floor(Math.random() * 6); beatHooks.forEach(f => f(strength));
     const now = performance.now();
     if (calm() || now - lastSplash < 1000) return;
     lastSplash = now;
@@ -294,7 +294,7 @@
   ];
   const stamps = $('stamps');
   document.addEventListener('click', e => {
-    if (e.button !== 0 || e.target.closest('button, a, canvas, .card, .waifu, .sumi, .tape, .tabs, .note, [role="slider"], .turntable, .doodle, .title')) return;
+    if (e.button !== 0 || e.target.closest('button, a, canvas, .card, .sumi, .tape, .tabs, .note, [role="slider"], .turntable, .doodle, .title')) return;
     if (window.getSelection && String(window.getSelection())) return;
     stamp(e.pageX, e.pageY);
     if (playing()) onBeat(0.5);
@@ -627,172 +627,6 @@
   })();
 
 
-  /* ---------- the girl: an original dancer who sways to the beat; drag her anywhere ---------- */
-  const girl = (function () {
-    const wrap = $('waifu'), svg = wrap.querySelector('svg'), tip = $('wfTip');
-    const q = id => $('wf-' + id);
-    const E = {};
-    ['all', 'hairback', 'lockL', 'lockR', 'pelvis', 'torso', 'head', 'eyes', 'eyeL', 'eyeR', 'eyesHappy', 'eyesDizzy', 'mouthSmile', 'mouthOpen', 'mouthO',
-     'legLo', 'legL', 'sockL', 'legRo', 'legR', 'sockR', 'shoeL', 'shoeR', 'handL', 'handR',
-     'armLfo', 'armLf', 'armLso', 'armLs', 'armRfo', 'armRf', 'armRso', 'armRs'].forEach(k => { E[k] = q(k); });
-    const f1 = n => n.toFixed(1);
-    const set = (el, a, v) => el.setAttribute(a, v);
-    const show = (el, on) => el.setAttribute('display', on ? 'inline' : 'none');
-    function rot(x, y, cx, cy, deg) { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]; }
-    // two-bone reach: where the elbow / knee goes for a hand / foot target (sign picks which way it bends)
-    function ik(ax, ay, bx, by, l1, l2, sign) {
-      let dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
-      const mx = l1 + l2 - 0.01;
-      if (d > mx) { bx = ax + dx / d * mx; by = ay + dy / d * mx; dx = bx - ax; dy = by - ay; d = mx; }
-      d = Math.max(d, 0.001);
-      const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-      const px = ax + dx * a / d, py = ay + dy * a / d;
-      return [px - sign * dy / d * h, py + sign * dx / d * h, bx, by];
-    }
-
-    // ---- where she stands (remembered as a fraction of the window)
-    let x = 0, y = 0;
-    const size = () => [wrap.offsetWidth, wrap.offsetHeight];
-    function place() {
-      const [w, h] = size();
-      x = clamp(x, -w * 0.3, innerWidth - w * 0.7); y = clamp(y, -h * 0.25, innerHeight - h * 0.85);
-      wrap.style.transform = 'translate(' + f1(x) + 'px,' + f1(y) + 'px)';
-    }
-    function save() { store.set('crmsn-girl', JSON.stringify([x / innerWidth, y / innerHeight])); }
-    {
-      const [w, h] = size();
-      let p = null; try { p = JSON.parse(store.get('crmsn-girl')); } catch (e) {}
-      if (Array.isArray(p)) { x = p[0] * innerWidth; y = p[1] * innerHeight; }
-      else { x = Math.max(8, innerWidth * 0.03); y = innerHeight - h - (innerWidth < 860 ? 64 : 84); }
-      place();
-      if (store.get('crmsn-girl-tip') === '1') tip.classList.add('gone');
-    }
-    addEventListener('resize', place);
-
-    // ---- dragging
-    let drag = null, vx = 0, dangle = 0, dangleV = 0, squash = 0, spin = 0;
-    svg.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      svg.setPointerCapture(e.pointerId);
-      drag = { dx: e.clientX - x, dy: e.clientY - y, sx: e.clientX, sy: e.clientY, moved: false, t: performance.now(), lx: e.clientX };
-      wrap.classList.add('is-held'); kick();
-    });
-    svg.addEventListener('pointermove', e => {
-      if (!drag) return;
-      const now = performance.now(), dt = Math.max(1, now - drag.t) / 1000;
-      vx = lerp(vx, (e.clientX - drag.lx) / dt, 0.35); drag.t = now; drag.lx = e.clientX;
-      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) drag.moved = true;
-      if (drag.moved) { x = e.clientX - drag.dx; y = e.clientY - drag.dy; place(); }
-    });
-    function release() {
-      if (!drag) return;
-      const moved = drag.moved; drag = null; vx = 0;
-      wrap.classList.remove('is-held');
-      if (moved) { squash = 1; save(); tip.classList.add('gone'); store.set('crmsn-girl-tip', '1'); }
-      else {                                        // a tap: she spins, and leaves a heart behind
-        spin = 1;
-        const r = wrap.getBoundingClientRect();
-        stamp(r.left + scrollX + r.width * (0.2 + Math.random() * 0.6), r.top + scrollY - 10, 2, 40 + Math.random() * 20);
-      }
-      kick();
-    }
-    svg.addEventListener('pointerup', release);
-    svg.addEventListener('pointercancel', release);
-
-    // ---- the dance
-    let ph = 0, amp = 0.2, move = 0, blinkAt = 2, blinkT = 0, happy = 0;
-    const hand = { L: [72, 196], R: [128, 196] };
-    function beat() {
-      // pull the sway onto the beat, and sometimes squeeze her eyes shut with joy
-      const target = Math.round(ph / Math.PI) * Math.PI;
-      ph += (target - ph) * 0.5;
-      if (Math.random() < 0.3) happy = 0.35;
-    }
-    const away = () => !root.classList.contains('no-sumi');   // she only stands in when the 3D Sumi (sumi.js) can't
-    function frame(dt) {
-      if (away()) return;
-      if (calm() && !drag) dt = 0;
-      const on = playing(), held = !!drag;
-      amp = lerp(amp, held ? 0.4 : on ? 0.6 + level * 0.9 + bass * 0.3 : 0.18, 1 - Math.exp(-dt / 0.4));
-      ph += dt * (on ? 3.8 + energy * 3 : 1.3);
-      const s = Math.sin(ph), c = Math.cos(ph);
-      if (on && !held) move = Math.floor(ph / (Math.PI * 8)) % 5;
-
-      // hips lead, the body follows, the head and hair lag behind
-      const px = s * 9 * amp, py = -Math.abs(s) * 4 * amp, rp = s * 9 * amp;
-      const tx = px * 0.55, ty = py, rt = -s * 5 * amp;
-      const rh = Math.sin(ph - 0.6) * 7 * amp + (on ? bass * 6 * Math.sin(ph * 2) : 0) - dangle * 0.3;
-      const torsoT = 'translate(' + f1(tx) + ' ' + f1(ty) + ') rotate(' + f1(rt) + ' 100 196)';
-      const headT = 'rotate(' + f1(rh) + ' 100 118)';
-      set(E.pelvis, 'transform', 'translate(' + f1(px) + ' ' + f1(py) + ') rotate(' + f1(rp) + ' 100 215)');
-      set(E.torso, 'transform', torsoT);
-      set(E.head, 'transform', headT);
-      set(E.hairback, 'transform', torsoT + ' ' + headT);
-      const swing = Math.sin(ph - 1.3) * 5 * amp + dangle * 0.6;     // each lock swings out more than in, so neither hides behind her
-      set(E.lockL, 'transform', 'rotate(' + f1(swing > 0 ? swing * 0.5 : swing) + ' 74 70)');
-      set(E.lockR, 'transform', 'rotate(' + f1(swing < 0 ? swing * 0.5 : swing) + ' 126 70)');
-
-      // arms: a few moves, blended into each other
-      let tL, tR;
-      if (held) { tL = [56 + Math.sin(clock * 14) * 6, 84]; tR = [144 + Math.cos(clock * 13) * 6, 84]; }
-      else if (!on) { tL = [70, 198 + s * 2]; tR = [130, 198 - s * 2]; }
-      else if (move === 0) { tL = [82, 192]; tR = [118, 192]; }                                         // hands on hips
-      else if (move === 1) { tL = [82, 192]; tR = [150 + s * 8, 92 + c * 6]; }                           // one hand up, waving
-      else if (move === 2) { tL = [52 + s * 6, 104 - Math.max(0, s) * 26]; tR = [148 + s * 6, 104 - Math.max(0, -s) * 26]; }   // alternate arms
-      else if (move === 3) { const k = Math.abs(Math.sin(ph * 2)); tL = [94 - k * 14, 70]; tR = [106 + k * 14, 70]; }          // clapping over her head
-      else { tL = [60 + s * 4, 150]; tR = [160, 112 + s * 12]; }                                         // pointing at the crowd
-      const ease = 1 - Math.exp(-dt / 0.11);
-      hand.L[0] = lerp(hand.L[0], tL[0], ease); hand.L[1] = lerp(hand.L[1], tL[1], ease);
-      hand.R[0] = lerp(hand.R[0], tR[0], ease); hand.R[1] = lerp(hand.R[1], tR[1], ease);
-      arm('L', 76, 142, hand.L, 1); arm('R', 124, 142, hand.R, -1);
-
-      // legs: feet planted (a little step on each hip pop), or kicking in the air while she's carried
-      const hipL = rot(90, 234, 100, 215, rp), hipR = rot(110, 234, 100, 215, rp);
-      hipL[0] += px; hipL[1] += py; hipR[0] += px; hipR[1] += py;
-      let fL, fR;
-      if (held) { fL = [hipL[0] - 6 + Math.sin(clock * 11) * 12, hipL[1] + 100]; fR = [hipR[0] + 6 + Math.sin(clock * 11 + 2) * 12, hipR[1] + 98]; }
-      else { fL = [82, 338 - Math.max(0, -s - 0.35) * 16 * amp]; fR = [118, 338 - Math.max(0, s - 0.35) * 16 * amp]; }
-      leg('L', hipL, fL, 1); leg('R', hipR, fR, -1);
-
-      // the whole of her: dangling from your cursor, squashing on landing, spinning when tapped
-      dangleV += ((clamp(-vx * 0.03, -45, 45) * (held ? 1 : 0)) - dangle) * 60 * dt - dangleV * 6 * dt;
-      dangle += dangleV * dt;
-      squash = Math.max(0, squash - dt * 3);
-      spin = Math.max(0, spin - dt * 1.3);
-      const sq = Math.sin(squash * Math.PI) * 0.14, sp = Math.cos((1 - spin) * Math.PI * 2), jump = -Math.sin(spin * Math.PI) * 34;
-      set(E.all, 'transform', 'translate(0 ' + f1(jump) + ') rotate(' + f1(dangle) + ' 100 40) translate(100 345) scale(' + (sp * (1 + sq)).toFixed(3) + ' ' + (1 - sq).toFixed(3) + ') translate(-100 -345)');
-
-      // the face
-      blinkAt -= dt; happy = Math.max(0, happy - dt);
-      if (blinkAt < 0) { blinkT = 0.14; blinkAt = 2 + Math.random() * 3.5; }
-      blinkT = Math.max(0, blinkT - dt);
-      const lid = blinkT > 0 ? 0.12 : 1;
-      ['L', 'R'].forEach((k, i) => { const cx = i ? 116 : 84; set(E['eye' + k], 'transform', 'translate(' + cx + ' 89) scale(1 ' + lid + ') translate(' + -cx + ' -89)'); });
-      const face = held ? 'dizzy' : happy > 0 || spin > 0 ? 'happy' : 'open';
-      show(E.eyes, face === 'open'); show(E.eyesHappy, face === 'happy'); show(E.eyesDizzy, face === 'dizzy');
-      show(E.mouthO, held); show(E.mouthOpen, !held && (spin > 0 || (on && level > 0.3))); show(E.mouthSmile, !held && !(spin > 0 || (on && level > 0.3)));
-    }
-    function arm(k, sx, sy, h, sign) {
-      const [ex, ey, hx, hy] = ik(sx, sy, h[0], h[1], 34, 34, sign);
-      const mx = lerp(ex, hx, 0.3), my = lerp(ey, hy, 0.3);     // the sleeve reaches a little past the elbow
-      const fore = 'M' + f1(mx) + ' ' + f1(my) + ' L' + f1(hx) + ' ' + f1(hy);
-      const sleeve = 'M' + sx + ' ' + sy + ' L' + f1(ex) + ' ' + f1(ey) + ' L' + f1(mx) + ' ' + f1(my);
-      set(E['arm' + k + 'fo'], 'd', fore); set(E['arm' + k + 'f'], 'd', fore);
-      set(E['arm' + k + 'so'], 'd', sleeve); set(E['arm' + k + 's'], 'd', sleeve);
-      set(E['hand' + k], 'cx', f1(hx)); set(E['hand' + k], 'cy', f1(hy));
-    }
-    function leg(k, hip, foot, sign) {
-      const [kx, ky, fx, fy] = ik(hip[0], hip[1], foot[0], foot[1], 54, 54, sign);
-      const d = 'M' + f1(hip[0]) + ' ' + f1(hip[1]) + ' L' + f1(kx) + ' ' + f1(ky) + ' L' + f1(fx) + ' ' + f1(fy);
-      set(E['leg' + k + 'o'], 'd', d); set(E['leg' + k], 'd', d);
-      set(E['sock' + k], 'd', 'M' + f1(lerp(hip[0], kx, 0.5)) + ' ' + f1(lerp(hip[1], ky, 0.5)) + ' L' + f1(kx) + ' ' + f1(ky) + ' L' + f1(fx) + ' ' + f1(fy));
-      set(E['shoe' + k], 'cx', f1(fx + (sign > 0 ? -2 : 2))); set(E['shoe' + k], 'cy', f1(fy + 3));
-    }
-    frame(0.016);
-    return { frame, beat, busy: () => !away() && (!calm() || !!drag || squash > 0 || spin > 0) };
-  })();
-
   /* ---------- the player ---------- */
   const player = $('player'), desk = $('trackList');
   const playBtn = $('playBtn'), titleEl = $('playerTitle'), tapeTitle = $('tapeTitle'), tapeFill = $('tapeFill');
@@ -1112,6 +946,37 @@
 
   ['play', 'pause', 'ended'].forEach(ev => audio.addEventListener(ev, () => { mark(); kick(); }));
   audio.addEventListener('ended', () => step(1));
+
+  // the songs stream from GitHub as big WAVs through download links that expire, so a dropped connection
+  // or a stale link stops the <audio> with an error (or leaves it stuck waiting for data that never comes).
+  // Pick the same song back up where it stopped, with a fresh link, and keep playing if it was playing
+  let wantOn = false, retries = 0, stuck = 0, lastT = -1;
+  audio.addEventListener('play', () => { wantOn = true; });
+  audio.addEventListener('pause', () => { if (!audio.error) wantOn = false; });
+  audio.addEventListener('playing', () => { retries = 0; stuck = 0; });
+  function recover() {
+    if (current < 0 || retries >= 6) return;
+    const i = current, at = audio.currentTime || 0;
+    retries++; stuck = 0;
+    setTimeout(() => {
+      if (current !== i) return;
+      const go = wantOn;   // checked now, so a pause in the meantime sticks
+      audio.src = tracks[i].url;
+      audio.addEventListener('loadedmetadata', () => {
+        if (current !== i) return;
+        try { audio.currentTime = at; } catch (e) {}
+        if (go) audio.play().catch(() => {});
+      }, { once: true });
+    }, 600 * retries);
+  }
+  audio.addEventListener('error', recover);
+  setInterval(() => {
+    const t = audio.currentTime;
+    if (wantOn && !audio.paused && !audio.ended && !audio.seeking && t === lastT) {
+      if (++stuck >= 4) recover();   // ~12 s with no progress
+    } else stuck = 0;
+    lastT = t;
+  }, 3000);
   audio.addEventListener('loadedmetadata', () => { $('timeDur').textContent = $('tapeDur').textContent = fmt(audio.duration); waveEl.setAttribute('aria-valuemax', String(Math.round(audio.duration || 0))); });
   function onTime() {
     const d = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
@@ -1181,11 +1046,11 @@
     if (ca !== colorAmt && !playing()) wave.draw();
     flash = Math.max(0, flash - dt * 3.5);
     if (!still) { machine.frame(dt); dancer.frame(dt); }
-    girl.frame(dt); drawTrail(now); fadeSplash(dt);
-    // holding still, the loop only runs to finish a colour fade or while someone drags the girl about
-    const busy = still ? colorAmt !== colorTarget || trail.length || trailDirty || girl.busy() :
+    drawTrail(now); fadeSplash(dt);
+    // holding still, the loop only runs to finish a colour fade or the pen trail
+    const busy = still ? colorAmt !== colorTarget || trail.length || trailDirty :
       playing() || energy > 0.003 || trail.length || trailDirty || colorAmt !== colorTarget || flash > 0 ||
-      (!reduced && (machine.visible() && machine.animates())) || (!reduced && dancerVisible()) || girl.busy();
+      (!reduced && (machine.visible() && machine.animates())) || (!reduced && dancerVisible());
     if (busy && !document.hidden) raf = requestAnimationFrame(frame); else last = 0;
   }
   const dancerVisible = (() => { let v = false; new IntersectionObserver(es => { v = es[0].isIntersecting; }).observe($('dancer')); return () => v; })();
@@ -1218,9 +1083,6 @@
     beatAt, get bpm() { return grid ? grid.bpm : 0; },
     bands: cur, reduced, get still() { return still; }, store, stamp, onBeat: f => beatHooks.push(f)
   };
-
-  // if sumi.js never even starts (its libraries didn't load), bring the 2D girl back
-  setTimeout(() => { if (!root.classList.contains('sumi-alive')) { root.classList.add('no-sumi'); kick(); } }, 12000);
 
   syncStill(); syncColor(); kick();
 })();

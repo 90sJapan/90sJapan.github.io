@@ -2,8 +2,8 @@
    Sumi, in 3D. A VRM (sumi/sumi.vrm) on a small transparent canvas that
    floats over the page. She dances to whatever's playing — the beat she
    locks onto comes from sketch.js (window.crmsn) — and you can pick her up
-   and carry her anywhere. Until she's loaded (or if WebGL isn't there) the
-   2D girl from sketch.js keeps dancing instead.
+   and carry her anywhere. If she doesn't load she tries again a bit later,
+   and if the phone takes her drawing surface away she's put back on a new one.
    ========================================================================= */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -26,13 +26,12 @@ function firstOutfit() {
 }
 
 function whenIdle(f) { (window.requestIdleCallback || (g => setTimeout(g, 300)))(f, { timeout: 3000 }); }
-// the 2D girl in sketch.js only appears if this one can't: no WebGL, the model won't load, or data saver is on
-const fallback = () => { root.classList.remove('has-sumi'); root.classList.add('no-sumi'); };
-root.classList.add('sumi-alive');
+// a slow or dropped connection can stop her model loading: try again a few times, waiting longer each time
+let tries = 0;
 if (C && !(navigator.connection && navigator.connection.saveData)) {
-  const go = () => whenIdle(() => start().catch(fallback));
+  const go = () => whenIdle(() => start().catch(() => { if (++tries < 5) setTimeout(go, 2500 * tries); }));
   if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
-} else fallback();
+}
 
 async function start() {
   const reduced = C.reduced;
@@ -40,8 +39,7 @@ async function start() {
   /* ---------- the stage: a fixed box with a transparent canvas ---------- */
   const wrap = document.createElement('div');
   wrap.className = 'sumi';
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
+  let canvas = null, renderer = null, gl = null;
   const tip = document.createElement('span');
   tip.className = 'wf-tip'; tip.setAttribute('aria-hidden', 'true'); tip.textContent = 'drag me anywhere ↓';
   // her closet: one tag per outfit, beside her
@@ -52,11 +50,21 @@ async function start() {
     b.type = 'button'; b.className = 'sumi-tag'; b.dataset.outfit = name; b.textContent = name;
     closet.append(b);
   }
-  wrap.append(canvas, tip, closet);
-  let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true }); }
-  catch (e) { fallback(); return; }
-  renderer.setClearColor(0x000000, 0);
+  // phones take a page's WebGL away when they're short of memory or the tab's been in the background.
+  // three.js puts it back when the browser offers to; if it doesn't within a few seconds, she gets a new canvas
+  let lostAt = 0;
+  function surface() {
+    const c = document.createElement('canvas');
+    c.setAttribute('aria-hidden', 'true');
+    const r = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    r.setClearColor(0x000000, 0);
+    c.addEventListener('webglcontextlost', () => { if (c === canvas) lostAt = performance.now(); });
+    c.addEventListener('webglcontextrestored', () => { if (c === canvas) { lostAt = 0; repaint(); } });
+    if (canvas) { canvas.replaceWith(c); c.style.filter = canvas.style.filter; renderer.dispose(); } else wrap.prepend(c);
+    canvas = c; renderer = r; gl = r.getContext(); lostAt = 0;
+  }
+  surface();
+  wrap.append(tip, closet);
   document.body.appendChild(wrap);
 
   const scene = new THREE.Scene();
@@ -78,7 +86,7 @@ async function start() {
   try { vrm = await loadOutfit(outfit); }
   catch (e) {
     try { if (outfit === 'dress') throw e; outfit = 'dress'; vrm = await loadOutfit(outfit); }
-    catch (e2) { wrap.remove(); renderer.dispose(); fallback(); return; }
+    catch (e2) { wrap.remove(); renderer.dispose(); renderer.forceContextLoss(); throw e2; }
   }
 
   // outer: hops, spins and squashes (around her feet); pivot: swings from where you hold her
@@ -189,7 +197,7 @@ async function start() {
   addEventListener('resize', () => { size(); place(); });
 
   /* ---------- picking her up: only where she's actually drawn ---------- */
-  const gl = renderer.getContext(), px = new Uint8Array(7 * 7 * 4);
+  const px = new Uint8Array(7 * 7 * 4);
   function hit(cx, cy) {
     const r = canvas.getBoundingClientRect();
     if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
@@ -396,7 +404,7 @@ async function start() {
   }
   // the base position she settles into when the page holds still: standing easy, facing you, head level
   const REST_T = { clock: 0 };
-  function rest(p) { idle(p, REST_T); p.nz = 0; }
+  function standEasy(p) { idle(p, REST_T); p.nz = 0; }
   function held(p, t) {
     const c = t.clock;
     // arms flapping out at her sides (never overhead: the big cardigan sleeves balloon up there)
@@ -590,7 +598,7 @@ async function start() {
     let target = P();
     if (dbg.gesture >= 0) { GESTURES[dbg.gesture](target, t); if (dbg.tweak) Object.assign(target, dbg.tweak); }
     else if (carried || dbg.held) held(target, t);
-    else if (resting) rest(target);
+    else if (resting) standEasy(target);
     else if (on || amp > 0.02) {
       MOVES[cur](target, t);
       if (blend < 1) { const a = P(); MOVES[prev](a, t); target = mix(a, target, blend * blend * (3 - 2 * blend)); }
@@ -643,9 +651,16 @@ async function start() {
     vrm.update(dt);
     tint();
   }
+  // draw her once as she is (after her drawing surface comes back, even if the page is holding still)
+  function repaint() { size(); renderer.render(scene, camera); }
   function loop(now) {
     requestAnimationFrame(loop);
     if (document.hidden) { last = 0; return; }
+    if (lostAt) {
+      if (now - lostAt < 3000) return;
+      try { surface(); repaint(); } catch (e) { lostAt = now; }
+      return;
+    }
     let dt = last ? (now - last) / 1000 : 0.016; last = now;
     dt = clamp(dt, 0.001, 0.1);
     // the page holding still: she eases back to her base pose (hair and all settle too), then drawing stops
