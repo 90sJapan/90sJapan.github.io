@@ -80,9 +80,8 @@
   function syncStill() {
     root.classList.toggle('still', still);
     if (still) root.dataset.boil = '0';
-    $('stillName').textContent = still ? 'paused' : 'on';
+    $('stillName').textContent = still ? 'resume motion' : 'pause motion';
     $('stillBtn').setAttribute('aria-pressed', still ? 'true' : 'false');
-    $('stillBtn').setAttribute('aria-label', 'Animation and Sumi: ' + (still ? 'paused' : 'moving'));
     kick();
   }
   $('stillBtn').addEventListener('click', () => { still = !still; store.set('crmsn-still', still ? '1' : '0'); syncStill(); });
