@@ -468,35 +468,6 @@ html.still *, html.still *::before, html.still *::after { animation-iteration-co
 @keyframes stampout { to { opacity: 0; transform: translate(-50%, -50%) rotate(var(--r)) scale(.7); } }
 
 /* ---------------------------------------------------------------- the dancer (drag her anywhere) */
-.waifu { position: fixed; left: 0; top: 0; z-index: 58; width: 186px; height: 335px; pointer-events: none; will-change: transform; }
-.waifu svg { width: 100%; height: 100%; overflow: visible; pointer-events: none; touch-action: none; }
-.waifu svg * { pointer-events: visiblePainted; cursor: grab; }
-.waifu.is-held svg * { cursor: grabbing; }
-.waifu * { vector-effect: non-scaling-stroke; }
-.wf-hair { fill: var(--c5); stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
-.wf-skin { fill: var(--skin); stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
-.wf-line, .wf-lash { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.wf-lash { stroke-width: 3.2; }
-.wf-limb-out, .wf-skin-stroke, .wf-sock, .wf-sleeve { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.wf-limb-out { stroke: var(--ink); }
-.wf-skin-stroke { stroke: var(--skin); }
-.wf-leg-o { stroke-width: 14.5; } .wf-leg-s { stroke-width: 10.5; }
-.wf-sock { stroke: #2b2a30; stroke-width: 10.5; }
-.wf-fo-o { stroke-width: 9.5; } .wf-fo-s { stroke-width: 5.5; }
-.wf-sl-o { stroke-width: 13; } .wf-sleeve { stroke: #fffdf6; stroke-width: 9; }
-.wf-shoe { fill: var(--c6); stroke: var(--ink); stroke-width: 2.2; }
-.wf-skirt { fill: var(--c1); stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
-.wf-hoodie { fill: #fffdf6; stroke: var(--ink); stroke-width: 2.2; }
-.wf-heart { fill: var(--c1); stroke: var(--ink); stroke-width: 1.5; }
-.wf-white { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
-.wf-iris { fill: var(--c2); }
-.wf-pupil { fill: var(--ink); }
-.wf-shine { fill: #fff; }
-.wf-blush ellipse { fill: var(--c5); opacity: .45; }
-.wf-mouth { fill: #b8343f; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
-.wf-phones-band { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
-.wf-phones { fill: var(--c2); stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
-.wf-ear-in { fill: none; stroke: var(--c5); stroke-width: 2.4; stroke-linecap: round; }
 .wf-tip {
   position: absolute; left: 50%; top: -34px; transform: translateX(-50%) rotate(-4deg); white-space: nowrap;
   font-family: var(--hand); font-weight: 700; font-size: 22px; color: var(--graphite); animation: nudge 1.4s ease-in-out infinite;
@@ -525,7 +496,6 @@ html.still *, html.still *::before, html.still *::after { animation-iteration-co
 .sumi-tag[aria-pressed="true"] { color: #fff; background: var(--c1); border-color: var(--ink); }
 .sumi-tag.is-loading { animation: nudge .7s ease-in-out infinite; color: var(--c1); }
 .sumi-tag:focus-visible { outline: 2.5px dashed var(--c1); outline-offset: 3px; }
-:root:not(.no-sumi) .waifu { display: none; }   /* the 2D girl is only the fallback */
 :root.sumi-hover, :root.sumi-hover * { cursor: grab !important; }
 :root.sumi-held, :root.sumi-held * { cursor: grabbing !important; user-select: none; }
 
@@ -549,7 +519,6 @@ html.still *, html.still *::before, html.still *::after { animation-iteration-co
   .tb { width: 42px; height: 42px; }
 }
 @media (max-width: 520px) {
-  .waifu { width: 128px; height: 230px; }
   .sumi { width: 360px; height: 282px; }
   .sumi-tag { font-size: 16px; padding: 6px 9px; }
   .sumi-closet { transform: translateX(46px) rotate(-3deg); }
