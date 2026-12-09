@@ -639,7 +639,8 @@ async function start() {
   }
   function loop(now) {
     requestAnimationFrame(loop);
-    if (document.hidden) { last = 0; return; }
+    // hidden, or the page is holding still: no drawing at all (she stays as she was), unless she's picked up
+    if (document.hidden || (C.still && !drag && !spinning())) { last = 0; return; }
     let dt = last ? (now - last) / 1000 : 0.016; last = now;
     dt = clamp(dt, 0.001, 0.1);
     // full speed while she dances or is held; half speed standing about; a few frames a second with reduced motion
