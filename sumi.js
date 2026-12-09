@@ -394,6 +394,9 @@ async function start() {
     p.cx = Math.sin(c * 1.7) * 1.2; p.nz = Math.sin(c * 0.3 + 1) * 5; p.nx = 2;
     p.lu = p.ru = [0.22, -0.9, 0.36]; p.ll = p.rl = [-0.55, -0.45, 0.7]; p.lc = p.rc = 0.4;
   }
+  // the base position she settles into when the page holds still: standing easy, facing you, head level
+  const REST_T = { clock: 0 };
+  function rest(p) { idle(p, REST_T); p.nz = 0; }
   function held(p, t) {
     const c = t.clock;
     // arms flapping out at her sides (never overhead: the big cardigan sleeves balloon up there)
@@ -508,7 +511,7 @@ async function start() {
   const setE = (n, v) => { if (has(n)) EM.setValue(n, clamp(v, 0, 1)); };
   let joyS = 0, blinkAt = 2, blinkT = 0, smile = 0, mouth = 0, surprise = 0;
   function face(dt, on, level) {
-    blinkAt -= dt;
+    if (!resting) blinkAt -= dt; else blinkAt = Math.max(blinkAt, 0.5);   // settling still: no blink caught half-shut
     if (blinkAt < 0) { blinkT = 0.16; blinkAt = 1.8 + Math.random() * 3.5; }
     blinkT = Math.max(0, blinkT - dt);
     joy = Math.max(0, joy - dt * 1.4);
@@ -534,6 +537,7 @@ async function start() {
 
   /* ---------- the loop ---------- */
   let cur = 0, prev = 0, blend = 1, chapter = -1, amp = 0.3, clock = 0, last = 0, acc = 0;
+  let resting = false, restFor = 0;                // holding still: how long she's been settling into her base pose
   let pose = P();
   let gBar = -1, gEnd = 0, gCur = -1, gW = 0;      // the gesture being held, until which beat, and how far it's blended in
   const dbg = { move: -1, play: false, gesture: -1 };
@@ -543,7 +547,8 @@ async function start() {
   const t = { ph: 0, amp: 0, s1: 0, bnc: 0, clock: 0, kick: 0, snare: 0 };
   function update(dt) {
     carried = isCarried();
-    const on = (C.playing || dbg.play) && !reduced;
+    resting = !!C.still && !carried && !spinning();
+    const on = (C.playing || dbg.play) && !reduced && !C.still;
     clock += dt; t.clock = clock;
     const mapped = on ? C.beatAt(C.time + LEAD + SMOOTH) : null;
     if (mapped !== null) ph = mapped;
@@ -585,6 +590,7 @@ async function start() {
     let target = P();
     if (dbg.gesture >= 0) { GESTURES[dbg.gesture](target, t); if (dbg.tweak) Object.assign(target, dbg.tweak); }
     else if (carried || dbg.held) held(target, t);
+    else if (resting) rest(target);
     else if (on || amp > 0.02) {
       MOVES[cur](target, t);
       if (blend < 1) { const a = P(); MOVES[prev](a, t); target = mix(a, target, blend * blend * (3 - 2 * blend)); }
@@ -595,7 +601,7 @@ async function start() {
 
     // where she's looking: at your cursor
     let lx = 0, ly = 0;
-    if (ptr) {
+    if (ptr && !resting) {
       const r = wrap.getBoundingClientRect();
       lx = clamp((ptr[0] - (r.left + r.width / 2)) / 500, -1, 1); ly = clamp((ptr[1] - (r.top + r.height * 0.2)) / 500, -1, 1);
     }
@@ -639,10 +645,13 @@ async function start() {
   }
   function loop(now) {
     requestAnimationFrame(loop);
-    // hidden, or the page is holding still: no drawing at all (she stays as she was), unless she's picked up
-    if (document.hidden || (C.still && !drag && !spinning())) { last = 0; return; }
+    if (document.hidden) { last = 0; return; }
     let dt = last ? (now - last) / 1000 : 0.016; last = now;
     dt = clamp(dt, 0.001, 0.1);
+    // the page holding still: she eases back to her base pose (hair and all settle too), then drawing stops
+    // altogether until the motion's back on or someone picks her up
+    restFor = C.still && !drag && !spinning() ? restFor + dt : 0;
+    if (restFor > 2.5) { last = 0; return; }
     // full speed while she dances or is held; half speed standing about; a few frames a second with reduced motion
     const fps = (reduced && !drag && !spinning()) ? 12 : (C.playing || drag || spinning() || squash > 0) ? 60 : 30;
     acc += dt;
