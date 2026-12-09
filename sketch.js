@@ -302,6 +302,42 @@
     setTimeout(() => svg.remove(), 5400);
   }
 
+  /* ---------- dragging along a seek bar, without stealing swipes ----------
+     a mouse scrubs the moment it presses. a finger only scrubs once it's clearly sliding sideways, or on a quick
+     tap; a swipe up or down (scrolling, or the iPhone's swipe home) is let go untouched, and a cancelled touch
+     never seeks -- it used to, which is how going home skipped the song. */
+  function scrubGesture(el, frac, on) {
+    let id = null, x0 = 0, y0 = 0, t0 = 0, live = false;
+    const grab = () => { try { el.setPointerCapture(id); } catch (err) {} };
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !on.ok()) return;
+      id = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = performance.now();
+      live = e.pointerType !== 'touch';
+      if (live) { e.preventDefault(); grab(); on.move(frac(e)); }
+    });
+    el.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      if (!live) {
+        const dx = Math.abs(e.clientX - x0), dy = Math.abs(e.clientY - y0);
+        if (dy > 8 && dy >= dx) { id = null; return; }          // up or down: not ours
+        if (dx < 10) return;
+        live = true; grab();
+      }
+      on.move(frac(e));
+    });
+    el.addEventListener('pointerup', e => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (live) { live = false; return on.end(); }
+      const still = Math.abs(e.clientX - x0) < 10 && Math.abs(e.clientY - y0) < 10;
+      if (still && performance.now() - t0 < 450) { on.move(frac(e)); on.end(); }   // a tap: jump there
+    });
+    el.addEventListener('pointercancel', e => {
+      if (e.pointerId !== id) return;
+      id = null; if (live) { live = false; on.cancel(); }
+    });
+  }
+
   /* ---------- the pencil waveform: also the seek bar ---------- */
   const wave = (function () {
     const el = $('wave'), ctx = el.getContext('2d');
@@ -354,10 +390,12 @@
     new ResizeObserver(resize).observe(el);
     const at = e => clamp((e.clientX - el.getBoundingClientRect().left) / W, 0, 1);
     const scrubTo = f => { scrub = f; $('timeCur').textContent = $('tapeCur').textContent = fmt(f * dur()); draw(); };
-    el.addEventListener('pointerdown', e => { if (!dur()) return; el.setPointerCapture(e.pointerId); scrubTo(at(e)); });
-    el.addEventListener('pointermove', e => { if (scrub >= 0) scrubTo(at(e)); else if (e.pointerType === 'mouse') { hover = at(e); draw(); } });
-    el.addEventListener('pointerup', () => { if (scrub < 0) return; const f = scrub; scrub = -1; if (dur()) audio.currentTime = f * dur(); draw(); });
-    el.addEventListener('pointercancel', () => { scrub = -1; draw(); });
+    scrubGesture(el, at, {
+      ok: () => !!dur(), move: scrubTo,
+      end: () => { const f = scrub; scrub = -1; if (dur()) audio.currentTime = f * dur(); draw(); },
+      cancel: () => { scrub = -1; $('timeCur').textContent = fmt(audio.currentTime); draw(); }
+    });
+    el.addEventListener('pointermove', e => { if (scrub < 0 && e.pointerType === 'mouse') { hover = at(e); draw(); } });
     el.addEventListener('pointerleave', () => { hover = -1; draw(); });
     el.addEventListener('keydown', e => {
       const d = dur(); if (!d) return;
@@ -859,6 +897,7 @@
     waveEl.setAttribute('aria-valuemax', String(Math.round(t.duration || 0)));
     waveEl.setAttribute('aria-valuenow', '0'); waveEl.setAttribute('aria-valuetext', '0:00');
     loadViz(t);
+    msNowPlaying();
     if (autoplay) audio.play().catch(() => {});
     mark(); reveal(current); showQueue();
   }
@@ -1031,6 +1070,33 @@
   audio.addEventListener('volumechange', showVol);
   showVol();
 
+  /* ---------- the lock screen and Control Center: previous / next song instead of ±15 s ----------
+     giving the phone previoustrack / nexttrack (and no seekbackward / seekforward) is what swaps its skip-15
+     buttons for skip-song ones. seekto plus the position state makes its scrubber draggable. */
+  const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
+  if (ms) {
+    const on = (a, f) => { try { ms.setActionHandler(a, f); } catch (err) {} };
+    on('play', () => { if (current < 0) toggle(); else audio.play().catch(() => {}); });
+    on('pause', () => audio.pause());
+    on('previoustrack', () => step(-1));
+    on('nexttrack', () => step(1));
+    on('seekbackward', null); on('seekforward', null);
+    on('seekto', e => { if (e.fastSeek && 'fastSeek' in audio) audio.fastSeek(e.seekTime); else seekTo(() => e.seekTime); });
+  }
+  function msPosition() {
+    if (!ms || !ms.setPositionState) return;
+    const d = audio.duration;
+    try { if (isFinite(d) && d > 0) ms.setPositionState({ duration: d, playbackRate: audio.playbackRate || 1, position: clamp(audio.currentTime, 0, d) }); } catch (err) {}
+  }
+  function msNowPlaying() {
+    if (!ms || current < 0 || typeof MediaMetadata === 'undefined') return;
+    const t = track(), g = books[bookOf(current)];
+    ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist || 'crmsn', album: g ? g.name || '' : '' });
+  }
+  ['loadedmetadata', 'durationchange', 'play', 'pause', 'seeked', 'ratechange'].forEach(ev => audio.addEventListener(ev, msPosition));
+  audio.addEventListener('play', () => { msNowPlaying(); if (ms) ms.playbackState = 'playing'; });
+  audio.addEventListener('pause', () => { if (ms) ms.playbackState = 'paused'; });
+
   ['play', 'pause', 'ended'].forEach(ev => audio.addEventListener(ev, () => { mark(); kick(); }));
   audio.addEventListener('ended', () => step(1));
   audio.addEventListener('loadedmetadata', () => { $('timeDur').textContent = $('tapeDur').textContent = fmt(audio.duration); waveEl.setAttribute('aria-valuemax', String(Math.round(audio.duration || 0))); });
@@ -1052,19 +1118,12 @@
   let tapeScrub = -1;
   const tapeFrac = e => { const r = tapeBar.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); };
   const tapeShow = f => { tapeFill.style.width = (f * 100).toFixed(2) + '%'; const d = isFinite(audio.duration) ? audio.duration : 0; $('tapeCur').textContent = fmt(f * d); };
-  tapeBar.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || current < 0) return;
-    e.preventDefault(); try { tapeBar.setPointerCapture(e.pointerId); } catch (err) {}
-    tapeScrub = tapeFrac(e); tapeShow(tapeScrub); tapeBar.classList.add('is-scrubbing');
+  scrubGesture(tapeBar, tapeFrac, {
+    ok: () => current >= 0,
+    move: f => { tapeScrub = f; tapeShow(f); tapeBar.classList.add('is-scrubbing'); },
+    end: () => { const f = tapeScrub; tapeScrub = -1; tapeBar.classList.remove('is-scrubbing'); if (f >= 0) seekTo(d => f * d); },
+    cancel: () => { tapeScrub = -1; tapeBar.classList.remove('is-scrubbing'); onTime(); }
   });
-  tapeBar.addEventListener('pointermove', e => { if (tapeScrub < 0) return; tapeScrub = tapeFrac(e); tapeShow(tapeScrub); });
-  function tapeDone() {
-    if (tapeScrub < 0) return;
-    const f = tapeScrub; tapeScrub = -1; tapeBar.classList.remove('is-scrubbing');
-    seekTo(d => f * d);
-  }
-  tapeBar.addEventListener('pointerup', tapeDone);
-  tapeBar.addEventListener('pointercancel', tapeDone);
   tapeBar.addEventListener('keydown', e => {
     const k = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[e.key];
     if (k === undefined && e.key !== 'Home' && e.key !== 'End') return;
