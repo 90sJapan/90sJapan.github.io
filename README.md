@@ -2,19 +2,18 @@
 
 Static site for CRMSN. No build step. **The sketchbook:** music you can draw on, and it draws back.
 A hand-drawn notebook (every line wobbles through SVG filters) with the player, the song lists and a
-"drawing machine" where the music draws itself in a choice of pens (`viz/` + `beats/`). Sumi, the 3D
-VRoid dancer drawn in pencil, dances to whatever's on; grab her and put her anywhere.
+"drawing machine" where the music draws itself in a choice of pens (`viz/` + `beats/`).
 
-- `index.html`: the cover, the pages, the drawing machine, Sumi's spot.
+- `index.html`: the cover, the pages, the drawing machine.
 - `sketch.js`: the player, the music data and the drawing machine. `sketch.css`: the notebook.
-- `sumi.js` (ES module, three.js + three-vrm from jsDelivr): Sumi (`sumi/sumi.vrm`) and her dance engine.
+- `sumi/`: the 3D dancer's models, no longer on the current site; only the older designs in `versions/` load them.
 
 Every earlier design is kept as a complete, working copy in `versions/`; `versions/HOW-TO-OPEN.txt`
 explains how to view them on localhost. (`archive/` holds the older partial snapshots and their notes.)
 `links.html` (links plus the SoundCloud embed) is hidden for now: it is git-ignored and kept locally only.
 
-`index.html` links its CSS/JS with a `?v=…` tag; bump that number whenever you change `sketch.css`,
-`sketch.js` or `sumi.js`, otherwise visitors' browsers can keep the old copies cached for a while
+`index.html` links its CSS/JS with a `?v=…` tag; bump that number whenever you change `sketch.css`
+or `sketch.js`, otherwise visitors' browsers can keep the old copies cached for a while
 after a deploy (GitHub Pages serves everything with a 10-minute cache).
 
 ## Publish it on GitHub Pages (free)
@@ -52,7 +51,7 @@ python3 discog.py match            # pull titles from SoundCloud, match them to 
 python3 discog.py status           # see what matched / needs review
 python3 discog.py upload --push    # upload new files to the release, build viz data, commit, push
 python3 discog.py viz [--force]    # (re)build visualizer data on its own
-python3 discog.py beats [--force]  # (re)build the beat maps Sumi dances to
+python3 discog.py beats [--force]  # (re)build the beat maps the drawings keep time to
 ```
 
 - **Matching** is by track length (SoundCloud's duration vs the local file's), with the filename
@@ -91,5 +90,5 @@ instead `discog.py viz` decodes each file locally (`afconvert` + numpy) and writ
 the playback position. The drawing machine, the waveform and the colour all read it.
 
 `discog.py beats` writes `beats/<file>.json` the same way: the song's tempo, its beat grid and which beat
-starts the bar (plus rough kick / snare times, currently unused). Sumi's dance is timed from it, so she
-stays on the beat however the song is played or seeked. `upload` builds both automatically.
+starts the bar (plus rough kick / snare times, currently unused). The drawings keep time from it, so they
+stay on the beat however the song is played or seeked. `upload` builds both automatically.

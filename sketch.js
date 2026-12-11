@@ -15,7 +15,7 @@
   let raf = 0, last = 0;                            // the one animation loop (bottom of the file)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-  // "hold still": a switch on the page that stops everything moving (and Sumi) to save the phone's battery
+  // "hold still": a switch on the page that stops everything moving to save the phone's battery
   // and keep it from lagging. the music, the seek bars and the controls carry on as normal.
   let still = store.get('crmsn-still') === '1';
   const calm = () => reduced || still;
@@ -106,7 +106,7 @@
     return { fps, bands, stride, n, frames: new Uint8Array(buf, 16, n * stride) };
   }
   /* ---------- the beat map: beats/<file>.json (tempo, beat grid, which beat starts the bar), made by discog.py.
-     Everything that moves in time with the music (the drawing machine's pens, Sumi) reads the beat from here,
+     Everything that moves in time with the music (the drawing machine's pens) reads the beat from here,
      straight from the playback position, so nothing drifts and seeking can't put anything off the beat. ---------- */
   let grid = null, gridFile = '';
   function loadBeats(file) {
@@ -294,7 +294,7 @@
   ];
   const stamps = $('stamps');
   document.addEventListener('click', e => {
-    if (e.button !== 0 || e.target.closest('button, a, canvas, .card, .sumi, .tape, .tabs, .note, [role="slider"], .turntable, .doodle, .title')) return;
+    if (e.button !== 0 || e.target.closest('button, a, canvas, .card, .tape, .tabs, .note, [role="slider"], .turntable, .doodle, .title')) return;
     if (window.getSelection && String(window.getSelection())) return;
     stamp(e.pageX, e.pageY);
     if (playing()) onBeat(0.5);
@@ -1074,15 +1074,6 @@
       load(first, wantPlay);
     })
     .catch(() => { $('trackEmpty').hidden = false; lnCount.textContent = 'the pages got stuck together. try a refresh.'; });
-
-  /* ---------- what the 3D dancer (sumi.js) listens to ---------- */
-  window.crmsn = {
-    get playing() { return playing(); }, get level() { return level; }, get energy() { return energy; },
-    get bass() { return bass; }, get tone() { return tone; }, get color() { return colorAmt; },
-    get file() { return audio.dataset.file || ''; }, get time() { return audio.currentTime; },
-    beatAt, get bpm() { return grid ? grid.bpm : 0; },
-    bands: cur, reduced, get still() { return still; }, store, stamp, onBeat: f => beatHooks.push(f)
-  };
 
   syncStill(); syncColor(); kick();
 })();
